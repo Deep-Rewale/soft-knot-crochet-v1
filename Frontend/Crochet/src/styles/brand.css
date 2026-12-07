@@ -1,0 +1,77 @@
+@font-face {
+  font-family: "Archivo";
+  src: url("https://fonts.gstatic.com/s/archivo/v25/k3kQo8UDI-1M0wlSfdnoLg.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Inter Tight";
+  src: url("https://fonts.gstatic.com/s/intertight/v9/NGSwv5HMAFg6IuGlBNMjxLsH8ag.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 300 600;
+  font-display: swap;
+}
+
+:root {
+  --brand-cream: #f8f4eb;
+  --brand-blush: #f1d5de;
+  --brand-butter: #f4e4a1;
+  --brand-sage: #a3b18a;
+  --brand-green: #344e41;
+  --brand-ink: #302820;
+  --brand-gold: #e8c77b;
+  --brand-font-display: "Archivo", "Arial Black", sans-serif;
+  --brand-font-body: "Inter Tight", "Manrope", sans-serif;
+  --brand-space-sm: 0.75rem;
+  --brand-space-md: 1rem;
+  --brand-space-lg: 1.5rem;
+  --brand-gutter: clamp(1.125rem, 4vw, 4.25rem);
+  --brand-border: 1px solid color-mix(in srgb, var(--brand-ink) 24%, transparent);
+  --brand-radius-pill: 999px;
+  --brand-control-size: 44px;
+}
+
+@layer components {
+  .brand-button {
+    display: inline-flex;
+    min-height: var(--brand-control-size);
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    padding: 0.55rem 1.15rem;
+    border: 1px solid transparent;
+    border-radius: var(--brand-radius-pill);
+    background: var(--brand-green);
+    color: var(--brand-cream);
+    font: 600 0.875rem/1.2 var(--brand-font-body);
+    text-align: center;
+    text-decoration: none;
+    transition: background-color 180ms ease, color 180ms ease, transform 220ms ease-out;
+  }
+
+  .brand-button--quiet {
+    border: var(--brand-border);
+    background: transparent;
+    color: var(--brand-ink);
+  }
+
+  @media (hover: hover) {
+    .brand-button:hover:not(:disabled) {
+      transform: translateY(-2px);
+      background: var(--brand-ink);
+      color: var(--brand-cream);
+    }
+  }
+
+  .brand-button:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+
+  .brand-button:disabled {
+    cursor: not-allowed;
+    opacity: 0.62;
+  }
+}

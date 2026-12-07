@@ -1,0 +1,12 @@
+{
+  "rewrites": [
+    {
+      "source": "/api/:path*",
+      "destination": "https://carter-paradise-equivalent-der.trycloudflare.com/api/:path*"
+    },
+     {
+      "source": "/(.*)",
+      "destination": "/index.html"
+    }
+  ]
+}
