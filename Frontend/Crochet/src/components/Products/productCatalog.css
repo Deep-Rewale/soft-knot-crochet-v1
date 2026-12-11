@@ -1,6 +1,17 @@
 .product-catalog,
-.catalog-drawer {
+.catalog-drawer,
+.storefront-nav--products,
+.storefront-nav--collection {
   --catalog-surface: #bac3a7;
+}
+
+.storefront-nav--hero:is(.storefront-nav--products, .storefront-nav--collection) {
+  margin-bottom: 0;
+  background: var(--catalog-surface);
+}
+
+.product-catalog,
+.catalog-drawer {
   --catalog-line: color-mix(in srgb, var(--brand-ink) 21%, transparent);
   --catalog-muted: color-mix(in srgb, var(--brand-ink) 82%, var(--catalog-surface));
   --catalog-wash: color-mix(in srgb, var(--brand-green) 7%, var(--catalog-surface));
@@ -19,6 +30,15 @@
   padding-block: clamp(2.85rem, 7vw, 7.75rem) clamp(4rem, 9vw, 8rem);
 }
 
+#products-catalog {
+  padding-block-start: clamp(2rem, 4.3vw, 4rem);
+}
+
+#products-catalog,
+#product-results {
+  scroll-margin-top: 6.5rem;
+}
+
 .catalog-shell {
   width: min(100% - 2 * var(--brand-gutter), 84rem);
   margin-inline: auto;
@@ -26,9 +46,9 @@
 
 .catalog-intro {
   display: grid;
-  gap: clamp(1.5rem, 3.8vw, 3.6rem);
+  gap: clamp(1.2rem, 2.7vw, 2.6rem);
   justify-items: center;
-  padding-bottom: clamp(1.8rem, 4vw, 3.25rem);
+  padding-bottom: clamp(1.25rem, 2.8vw, 2.25rem);
   border-bottom: 1px solid var(--catalog-line);
 }
 
@@ -63,7 +83,7 @@
   background: var(--brand-green);
 }
 
-#products-catalog-title {
+:is(#products-catalog-title, #category-collection-title) {
   color: var(--brand-green);
   font: 900 clamp(1.9rem, 7.8vw, 6.1rem)/0.88 var(--brand-font-display);
   font-stretch: 62%;
@@ -72,7 +92,7 @@
   text-transform: uppercase;
 }
 
-#products-catalog-title span {
+:is(#products-catalog-title, #category-collection-title) span {
   display: block;
   width: fit-content;
   max-width: 100%;
@@ -449,7 +469,7 @@
   text-transform: uppercase;
 }
 
-.catalog-card h4 {
+.catalog-card__title {
   font-size: clamp(0.96rem, 1.65vw, 1.25rem);
   font-weight: 650;
   letter-spacing: -0.02em;
@@ -514,7 +534,7 @@
 }
 
 .catalog-empty__icon svg { width: 1.3rem; }
-.catalog-empty h4 { font: 720 clamp(1.2rem, 2vw, 1.55rem)/1.15 var(--brand-font-display); }
+.catalog-empty [data-slot="empty-title"] { font: 720 clamp(1.2rem, 2vw, 1.55rem)/1.15 var(--brand-font-display); }
 .catalog-empty p { color: var(--catalog-muted); }
 
 .catalog-pager {

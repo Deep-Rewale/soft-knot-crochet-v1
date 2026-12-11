@@ -1,0 +1,8 @@
+.kids-showcase-flight {
+  position: fixed;
+  z-index: 1000;
+  border-radius: 0.75rem;
+  object-fit: contain;
+  filter: drop-shadow(0 10px 14px rgb(48 40 32 / 18%));
+  pointer-events: none;
+}

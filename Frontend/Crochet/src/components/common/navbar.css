@@ -12,6 +12,198 @@
   height: 21px;
 }
 
+.storefront-nav__account-toggle {
+  display: grid;
+  width: var(--brand-control-size);
+  aspect-ratio: 1;
+  place-items: center;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--brand-green) 10%, transparent);
+  color: var(--brand-green);
+  transition: background-color 180ms ease, color 180ms ease;
+}
+
+.storefront-nav__actions .storefront-nav__account-toggle[aria-expanded="true"] {
+  background: var(--brand-green);
+  color: var(--brand-cream);
+}
+
+.storefront-nav__account-toggle:focus-visible,
+.storefront-nav__account-menu :focus-visible {
+  outline: 2px solid var(--brand-green);
+  outline-offset: 2px;
+}
+
+.storefront-nav__account-menu {
+  --account-paper: #fffcf5;
+  --account-tint: color-mix(in srgb, var(--brand-sage) 28%, var(--brand-cream));
+  --account-rule: color-mix(in srgb, var(--brand-green) 17%, transparent);
+  --account-gold: color-mix(in srgb, var(--brand-gold) 65%, var(--brand-cream));
+  position: absolute;
+  z-index: 50;
+  inset: calc(100% + 0.6rem) 0 auto auto;
+  width: min(19rem, calc(100vw - 1.5rem));
+  max-height: calc(100dvh - var(--art-header-height, 5.5rem) - 1rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.5rem;
+  border: 1px solid var(--account-rule);
+  border-radius: 1rem;
+  background: var(--account-paper);
+  color: var(--brand-green);
+  box-shadow: 0 12px 36px rgb(48 40 32 / 16%);
+  font: 400 0.95rem/1.25 var(--brand-font-body);
+}
+
+.account-menu__identity {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.85rem;
+  border-radius: 0.68rem;
+  background: var(--account-tint);
+}
+
+.account-menu__initial {
+  display: grid;
+  width: 2.85rem;
+  aspect-ratio: 1;
+  flex: none;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--brand-green);
+  color: var(--brand-cream);
+  font: 700 1.25rem/1 var(--brand-font-display);
+}
+
+.account-menu__identity-copy {
+  min-width: 0;
+}
+
+.account-menu__eyebrow {
+  font-size: 0.65rem;
+  font-weight: 600;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+}
+
+.account-menu__name,
+.account-menu__email {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-menu__name {
+  margin-top: 0.15rem;
+  font: 700 1.15rem/1.15 var(--brand-font-display);
+  letter-spacing: -0.035em;
+}
+
+.account-menu__email {
+  margin-top: 0.2rem;
+  color: #5c5348;
+  font-size: 0.79rem;
+}
+
+.account-menu__links {
+  display: grid;
+  gap: 0.18rem;
+  padding-block: 0.5rem;
+}
+
+.account-menu__row {
+  display: grid;
+  width: 100%;
+  min-height: 3.15rem;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.35rem 0.5rem;
+  border-radius: 0.62rem;
+  color: var(--brand-green);
+  font-weight: 600;
+  text-align: start;
+  text-decoration: none;
+  transition: background-color 180ms ease;
+}
+
+.account-menu__tile,
+.account-menu__arrow {
+  display: grid;
+  width: 2.15rem;
+  aspect-ratio: 1;
+  place-items: center;
+  border-radius: 0.55rem;
+  background: var(--account-tint);
+  transition: background-color 180ms ease, color 180ms ease;
+}
+
+.account-menu__arrow {
+  width: 1.6rem;
+  border-radius: 50%;
+  background: transparent;
+}
+
+.account-menu__arrow svg {
+  transition: transform 180ms ease;
+}
+
+.account-menu__hint {
+  display: block;
+  margin-top: 0.14rem;
+  color: #5c5348;
+  font-size: 0.77rem;
+  font-weight: 400;
+}
+
+.account-menu__row[aria-current="page"],
+.account-menu__row:focus-visible {
+  background: var(--account-tint);
+}
+
+.account-menu__row[aria-current="page"] .account-menu__tile {
+  background: var(--brand-green);
+  color: var(--brand-cream);
+}
+
+.account-menu__row:focus-visible .account-menu__arrow {
+  background: var(--account-gold);
+}
+
+.account-menu__row:focus-visible .account-menu__arrow svg {
+  transform: translateX(2px);
+}
+
+.account-menu__footer {
+  padding-top: 0.3rem;
+  border-top: 1px solid var(--account-rule);
+}
+
+.account-menu__sign-out {
+  min-height: var(--brand-control-size);
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.account-menu__sign-out .account-menu__tile {
+  background: transparent;
+}
+
+@media (hover: hover) {
+  .storefront-nav__account-toggle:hover:not([aria-expanded="true"]),
+  .account-menu__row:hover {
+    background: color-mix(in srgb, var(--brand-sage) 40%, var(--brand-cream));
+  }
+
+  .account-menu__row:hover .account-menu__arrow {
+    background: var(--account-gold);
+  }
+
+  .account-menu__row:hover .account-menu__arrow svg {
+    transform: translateX(2px);
+  }
+}
+
 html:has(.storefront-mobile-menu[open]) {
   overflow: hidden;
 }
@@ -179,6 +371,18 @@ html:has(.storefront-mobile-menu[open]) {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .storefront-nav__account-toggle,
+  .account-menu__row,
+  .account-menu__tile,
+  .account-menu__arrow,
+  .account-menu__arrow svg {
+    transition: none;
+  }
+
+  .account-menu__row:is(:hover, :focus-visible) .account-menu__arrow svg {
+    transform: none;
+  }
+
   .storefront-mobile-menu::backdrop,
   .storefront-mobile-menu[open]:not([data-closing]) .storefront-mobile-menu__panel {
     animation: none;

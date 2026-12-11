@@ -3,8 +3,10 @@ import { createRoot } from 'react-dom/client'
 import { Toaster } from 'react-hot-toast'
 import './index.css'
 import App from './App.jsx'
+import { preloadEntryPage } from './routePages.js'
 
-createRoot(document.getElementById('root')).render(
+const root = createRoot(document.getElementById('root'))
+const app = (
   <StrictMode>
   <Toaster 
     position="top-right"
@@ -59,5 +61,11 @@ createRoot(document.getElementById('root')).render(
   }}
   />
     <App />
-  </StrictMode>,
+  </StrictMode>
 )
+
+// Render the direct-entry page as soon as its chunk is ready, without an empty Suspense paint first.
+const initialPage = preloadEntryPage(window.location.pathname)
+const renderApp = () => root.render(app)
+if (initialPage) initialPage.then(renderApp, renderApp)
+else renderApp()

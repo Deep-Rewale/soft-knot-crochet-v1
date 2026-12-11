@@ -1,9 +1,9 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { FiArrowRight, FiSearch, FiX } from "react-icons/fi";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { LayoutGroup, motion } from "motion/react";
 import ProductOpeningLink from "./ProductOpeningLink";
-import { catalogProductOpening, productPath, productPrice } from "./productDisplay";
+import { productDrawerState, productPath, productPrice } from "./productDisplay";
 import "./productSearch.css";
 
 const suggestionLimit = 6;
@@ -36,6 +36,7 @@ export default function ProductSearch({ value, onChange, search, onViewResults, 
   const input = useRef(null);
   const list = useRef(null);
   const listId = useId();
+  const location = useLocation();
   const navigate = useNavigate();
   const { query, result, retry } = search;
   const products = result.products.slice(0, suggestionLimit);
@@ -115,7 +116,7 @@ export default function ProductSearch({ value, onChange, search, onViewResults, 
         const product = products[active];
         const photo = document.getElementById(activeId)?.querySelector("img");
         close();
-        navigate(productPath(product), { state: catalogProductOpening(product, photo) });
+        navigate(productPath(product), { state: productDrawerState(product, photo, location) });
       } else submit();
     }
   }

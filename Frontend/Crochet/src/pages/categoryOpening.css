@@ -21,7 +21,7 @@
   top: 0;
   left: 0;
   width: var(--category-from-width);
-  aspect-ratio: 3 / 4;
+  height: var(--category-from-height);
   overflow: hidden;
   border-radius: 0.85rem;
   background: var(--brand-green);

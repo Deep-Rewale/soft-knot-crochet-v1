@@ -1,3 +1,5 @@
+import "./productBagFlight.css";
+
 const tau = Math.PI * 2;
 const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
 const mix = (a, b, t) => a + (b - a) * t;

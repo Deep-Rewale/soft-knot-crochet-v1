@@ -6,7 +6,7 @@ import { productPrice } from "./productDisplay";
 
 const ease = [0.22, 1, 0.36, 1];
 
-export default function ProductCatalogCard({ product, categoryName, index, reduced, ref }) {
+export default function ProductCatalogCard({ product, categoryName, index, prioritizeCover, reduced, ref, titleAs: Title = "h4" }) {
   const isPresent = useIsPresent();
   const [selectedPhoto, setSelectedPhoto] = useState(null);
   const [previewing, setPreviewing] = useState(false);
@@ -63,7 +63,8 @@ export default function ProductCatalogCard({ product, categoryName, index, reduc
               <img key={url} src={url} alt={`${product.name}, photo ${photoIndex + 1}`}
                 aria-hidden={active !== url} data-active={active === url || undefined}
                 data-alternate={photoIndex > 0 || undefined}
-                loading={photoIndex === 0 ? "lazy" : "eager"} decoding="async"
+                loading={photoIndex === 0 && !prioritizeCover ? "lazy" : "eager"}
+                fetchPriority={photoIndex === 0 && prioritizeCover ? "high" : undefined} decoding="async"
                 onLoad={() => updatePhoto(url, "ready")} onError={() => updatePhoto(url, "error")} />
             ))}
             {!cover && <span className="catalog-card__fallback">Photo unavailable</span>}
@@ -71,7 +72,7 @@ export default function ProductCatalogCard({ product, categoryName, index, reduc
           <div className="catalog-card__body">
             <div className="catalog-card__details">
               {categoryName && <p className="catalog-card__category">{categoryName}</p>}
-              <h4>{product.name}</h4>
+              <Title className="catalog-card__title">{product.name}</Title>
               <p className="catalog-card__price">{productPrice.format(product.price)}</p>
             </div>
             <span className="catalog-card__arrow" aria-hidden="true"><ArrowUpRight size={17} /></span>

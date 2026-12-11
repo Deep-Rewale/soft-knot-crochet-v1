@@ -4,24 +4,21 @@ import { animate, motion, useAnimationFrame, useMotionValue } from "motion/react
 import { useDimensions } from "@/hooks/use-dimensions"
 import { useElasticLineEvents } from "@/hooks/use-elastic-line-events"
 
+const returnTransition = { type: "spring", stiffness: 1000, damping: 10 }
+const drawTransition = { duration: 0.6, ease: "easeInOut" }
+
 const ElasticLine = ({
   isVertical = false,
   grabThreshold = 5,
   releaseThreshold = 100,
   strokeWidth = 1,
-  transition = {
-    type: "spring",
-    stiffness: 1000,
-    damping: 10,
-  },
-  animateInTransition = {
-    duration: 0.6,
-    ease: "easeInOut",
-  },
+  transition = returnTransition,
+  animateInTransition = drawTransition,
   className,
 }) => {
   const containerRef = useRef(null)
   const dimensions = useDimensions(containerRef)
+  const { width, height } = dimensions
   const pathRef = useRef(null)
   const [hasAnimatedIn, setHasAnimatedIn] = useState(false)
 
@@ -43,23 +40,25 @@ const ElasticLine = ({
   const pathLength = useMotionValue(0)
 
   useEffect(() => {
-    // Initial draw animation
-    if (!hasAnimatedIn && dimensions.width > 0 && dimensions.height > 0) {
-      animate(pathLength, 1, {
-        ...animateInTransition,
-        onComplete: () => setHasAnimatedIn(true),
-      })
-    }
-    x.set(dimensions.width / 2)
-    y.set(dimensions.height / 2)
-  }, [dimensions, hasAnimatedIn])
+    if (hasAnimatedIn || width <= 0 || height <= 0) return
+    x.set(width / 2)
+    y.set(height / 2)
+    const animation = animate(pathLength, 1, {
+      ...animateInTransition,
+      onComplete: () => setHasAnimatedIn(true),
+    })
+    return () => animation.stop()
+  }, [animateInTransition, hasAnimatedIn, height, pathLength, width, x, y])
 
   useEffect(() => {
-    if (!isGrabbed && hasAnimatedIn) {
-      animate(x, dimensions.width / 2, transition)
-      animate(y, dimensions.height / 2, transition)
+    if (isGrabbed || !hasAnimatedIn) return
+    const horizontal = animate(x, width / 2, transition)
+    const vertical = animate(y, height / 2, transition)
+    return () => {
+      horizontal.stop()
+      vertical.stop()
     }
-  }, [isGrabbed])
+  }, [hasAnimatedIn, height, isGrabbed, transition, width, x, y])
 
   useAnimationFrame(() => {
     if (isGrabbed) {

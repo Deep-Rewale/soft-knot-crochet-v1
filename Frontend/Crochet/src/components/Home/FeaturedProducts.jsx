@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { FiArrowLeft, FiArrowRight, FiChevronLeft, FiChevronRight } from "react-icons/fi";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import api from "../../services/api";
+import { productDrawerState, productPath } from "../Products/productDisplay";
 import "./featuredProducts.css";
 
 const money = new Intl.NumberFormat("en-IN", {
@@ -9,7 +10,6 @@ const money = new Intl.NumberFormat("en-IN", {
   currency: "INR",
   minimumFractionDigits: 0,
 });
-const productPath = ({ slug }) => `/product/${encodeURIComponent(slug)}`;
 const number = (n) => String(n).padStart(2, "0");
 const reduceMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const wrap = (index, count) => ((index % count) + count) % count;
@@ -56,6 +56,7 @@ function ProductLineup({ products }) {
   const [active, setActive] = useState(0);
   const [expanded, setExpanded] = useState(false);
   const [photoIndex, setPhotoIndex] = useState(0);
+  const location = useLocation();
   const navigate = useNavigate();
   const root = useRef(null);
   const stage = useRef(null);
@@ -337,19 +338,11 @@ function ProductLineup({ products }) {
 
   function openProduct(event) {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey
-      || event.shiftKey || reduceMotion()) return;
-    const photo = expanded ? detailPhoto.current : track.current.children[active];
-    const bounds = photo?.getBoundingClientRect();
+      || event.shiftKey) return;
+    const frame = expanded ? detailPhoto.current : track.current?.children[active];
     event.preventDefault();
-    navigate(productPath(product), {
-      state: {
-        featuredOpening: {
-          slug: product.slug,
-          image: photo?.querySelector("img")?.getAttribute("src"),
-          source: bounds && { x: bounds.left, y: bounds.top, width: bounds.width, height: bounds.height },
-        },
-      },
-    });
+    event.currentTarget.focus({ preventScroll: true });
+    navigate(productPath(product), { state: productDrawerState(product, frame?.querySelector("img"), location) });
   }
 
   const viewProduct = (className) => (
@@ -495,6 +488,7 @@ export default function FeaturedProducts() {
 
   useEffect(() => {
     let pending;
+    let lastLoaded = -Infinity;
 
     async function load() {
       if (pending) return;
@@ -505,6 +499,7 @@ export default function FeaturedProducts() {
         if (!request.signal.aborted) {
           const products = data.product || [];
           if (!Array.isArray(products)) throw new Error("Invalid featured products response");
+          lastLoaded = performance.now();
           setResult({ products, status: "ready" });
         }
       } catch (error) {
@@ -521,7 +516,8 @@ export default function FeaturedProducts() {
     }
 
     const refresh = () => {
-      if (document.visibilityState === "visible") load();
+      // Visibility and focus can fire together on tab activation.
+      if (document.visibilityState === "visible" && performance.now() - lastLoaded > 1000) load();
     };
     load();
     window.addEventListener("focus", refresh);

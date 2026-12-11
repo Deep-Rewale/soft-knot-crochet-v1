@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { NavLink, Link, useLocation, useNavigate } from "react-router-dom";
 import { FiArrowUpRight, FiSearch, FiShoppingBag, FiUser } from "react-icons/fi";
-import { FaRegUser } from "react-icons/fa";
-import { LuLogOut, LuMapPin, LuMenu, LuPackage, LuX } from "react-icons/lu";
-import { MdKeyboardArrowRight } from "react-icons/md";
+import { LuArrowRight, LuLogOut, LuMapPin, LuMenu, LuPackage, LuUserRound, LuX } from "react-icons/lu";
 import gsap from "gsap";
-import Logo from "../../assets/svg/logo/logo.svg";
+import Logo from "../../assets/svg/logo/logo.webp";
 import { useAuth } from "../../context/useAuth";
 import "./navbar.css";
 
@@ -16,16 +14,23 @@ const navLinks = [
 ];
 
 const accountLinks = [
-  { name: "My Profile", to: "/profile", Icon: FaRegUser },
-  { name: "My Orders", to: "/orders", Icon: LuPackage },
-  { name: "Saved Addresses", to: "/addresses", Icon: LuMapPin },
+  { name: "My profile", description: "View your account details", to: "/profile", Icon: LuUserRound },
+  { name: "My orders", description: "Track orders and see past purchases", to: "/orders", Icon: LuPackage },
+  { name: "Saved addresses", description: "Manage your delivery addresses", to: "/addresses", Icon: LuMapPin },
 ];
 
 const searchState = { focusProductSearch: true };
 
 export default function Navbar({ surface }) {
   const hero = Boolean(surface);
+  const surfaceClass = surface && surface !== "home" ? ` storefront-nav--${surface}` : "";
+  const onCart = surface === "cart";
+  const onProfile = surface === "profile";
+  const shoppingSurface = onCart || surface === "checkout";
+  const menuSurfaceClass = shoppingSurface ? " storefront-mobile-menu--shopping" : onProfile ? " storefront-mobile-menu--profile" : "";
+  const signInState = onCart ? { returnToCart: true } : undefined;
   const { user, logout } = useAuth();
+  const accountName = user?.username?.trim();
   const { key } = useLocation();
   const navigate = useNavigate();
   const [showProfile, setShowProfile] = useState(false);
@@ -117,9 +122,9 @@ export default function Navbar({ surface }) {
   }, [hero]);
 
   useEffect(() => {
-    if (!surface) return;
+    if (surface !== "home") return;
     const navbar = navbarRef.current;
-    const heroSection = document.querySelector(surface === "home" ? ".art-hero" : ".kids-showcase");
+    const heroSection = document.querySelector(".art-hero");
     if (!heroSection) return;
     let observer;
     function observe() {
@@ -145,7 +150,9 @@ export default function Navbar({ surface }) {
     const button = profileButton.current;
     const media = gsap.matchMedia(menu);
     media.add("(prefers-reduced-motion: no-preference)", () => {
-      gsap.fromTo(menu, { opacity: 0, y: -8 }, { opacity: 1, y: 0, duration: 0.22, ease: "power2.out" });
+      gsap.timeline({ defaults: { ease: "power2.out" } })
+        .from(menu, { opacity: 0, y: -7, duration: 0.22 })
+        .from(".account-menu__row", { y: 5, duration: 0.18, stagger: 0.026 }, 0.04);
     });
     function onKeyDown(event) {
       if (event.key !== "Escape") return;
@@ -186,7 +193,7 @@ export default function Navbar({ surface }) {
 
   return (
     <>
-      <header ref={navbarRef} className={`sticky z-50 top-0 flex justify-between px-4 py-3 sm:px-6 lg:px-10 xl:px-20 items-center bg-cream rounded-b-2xl${hero ? " storefront-nav--hero" : ""}${surface === "products" ? " storefront-nav--products" : ""}`}>
+      <header ref={navbarRef} className={`sticky z-50 top-0 flex justify-between px-4 py-3 sm:px-6 lg:px-10 xl:px-20 items-center bg-cream rounded-b-2xl${hero ? " storefront-nav--hero" : ""}${surfaceClass}`}>
         {hero ? (
           <Link to="/" data-hero-wordmark>Soft Knot Crochet</Link>
         ) : (
@@ -219,63 +226,65 @@ export default function Navbar({ surface }) {
         <div ref={actionsRef} className="storefront-nav__actions hidden lg:flex gap-5 items-center">
           {!hero && <Link to="/cart" data-cart-target aria-label="Shopping bag"><FiShoppingBag className="eyebrow" size={21} aria-hidden="true" /></Link>}
           {user ? (
-            <div className={hero ? undefined : "relative"}>
+            <div className={hero ? undefined : "relative"} onBlur={(event) => {
+              if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setShowProfile(false);
+            }}>
               <button ref={profileButton} type="button" aria-label="Account menu" aria-expanded={showProfile}
+                aria-controls={showProfile ? "storefront-account-menu" : undefined}
                 onClick={() => setShowProfile((open) => !open)}
-                className={hero ? "storefront-nav__icon" : "flex items-center justify-center w-9 h-9 rounded-full hover:bg-gray-200 cursor-pointer"}>
-                {hero ? <FiUser aria-hidden="true" /> : <FaRegUser className="eyebrow" size={21} aria-hidden="true" />}
+                className={`storefront-nav__account-toggle${hero ? " storefront-nav__icon" : ""}`}>
+                <FiUser size={19} aria-hidden="true" />
               </button>
 
               {showProfile && (
-                <div ref={profileMenu} className="storefront-nav__account-menu absolute right-0 top-14 z-50 w-72 overflow-hidden rounded-lg border border-border/80 bg-cream shadow-[0_18px_50px_rgba(41,39,36,0.13)]">
-                  <div className="p-4">
-                    <div className="flex items-center gap-3">
-                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-sage text-lg font-semibold text-white">
-                        {user.username?.charAt(0).toUpperCase()}
-                      </div>
-                      <div className="min-w-0">
-                        <p className="truncate font-semibold text-charcoal">{user.username}</p>
-                        <p className="truncate text-xs text-stone-500">{user.email}</p>
-                      </div>
+                <div ref={profileMenu} id="storefront-account-menu" className="storefront-nav__account-menu">
+                  <div className="account-menu__identity">
+                    <span className="account-menu__initial" aria-hidden="true">
+                      {accountName ? Array.from(accountName)[0].toLocaleUpperCase() : <FiUser size={22} />}
+                    </span>
+                    <div className="account-menu__identity-copy">
+                      <p className="account-menu__eyebrow">Your account</p>
+                      <p className="account-menu__name">{accountName || "Welcome back"}</p>
+                      {user.email && <p className="account-menu__email">{user.email}</p>}
                     </div>
-                    <p className="mt-4 rounded-md bg-sage-light px-3 py-2 text-xs text-sage">
-                      Welcome back to your little corner of handmade joy.
-                    </p>
                   </div>
-                  <div className="px-2 pb-2">
-                    {accountLinks.map(({ name, to, Icon }) => (
-                      <Link key={to} to={to} onClick={() => setShowProfile(false)}
-                        className="group flex items-center gap-3 rounded-md px-3 py-3 text-sm text-stone-700 transition-all duration-200 hover:translate-x-1 hover:bg-sage-light hover:text-sage">
-                        <Icon size={18} className="text-sage" aria-hidden="true" />
-                        {name}
-                        <MdKeyboardArrowRight className="ml-auto opacity-0 transition-opacity group-hover:opacity-100" aria-hidden="true" />
-                      </Link>
+                  <nav className="account-menu__links" aria-label="Account">
+                    {accountLinks.map(({ name, description, to, Icon }) => (
+                      <NavLink key={to} to={to} end onClick={() => setShowProfile(false)} className="account-menu__row">
+                        <span className="account-menu__tile" aria-hidden="true"><Icon size={18} /></span>
+                        <span className="account-menu__label">
+                          {name}
+                          <span className="account-menu__hint">{description}</span>
+                        </span>
+                        <span className="account-menu__arrow" aria-hidden="true"><LuArrowRight size={16} /></span>
+                      </NavLink>
                     ))}
-                  </div>
-                  <div className="border-t border-border/80 p-2">
-                    <button type="button" onClick={handleLogout} className="flex w-full items-center gap-3 rounded-md px-3 py-3 text-sm text-red-600 transition-colors hover:bg-red-50">
-                      <LuLogOut size={18} aria-hidden="true" /> Logout
+                  </nav>
+                  <div className="account-menu__footer">
+                    <button type="button" onClick={handleLogout} className="account-menu__row account-menu__sign-out">
+                      <span className="account-menu__tile" aria-hidden="true"><LuLogOut size={18} /></span>
+                      Sign out
                     </button>
                   </div>
                 </div>
               )}
             </div>
           ) : hero ? (
-            <Link className="storefront-nav__icon" to="/login" aria-label="Log in"><FiUser aria-hidden="true" /></Link>
+            <Link className="storefront-nav__icon" to="/login" state={signInState} aria-label="Log in"><FiUser aria-hidden="true" /></Link>
           ) : (
             <Link className="btn-primary" to="/login">Login</Link>
           )}
           {hero && (
             <>
               <Link className="storefront-nav__icon" to="/products" state={searchState} aria-label="Search products"><FiSearch aria-hidden="true" /></Link>
-              <Link to="/cart" data-cart-target aria-label="Shopping bag"><FiShoppingBag aria-hidden="true" /></Link>
+              <Link to="/cart" data-cart-target aria-current={onCart ? "page" : undefined} aria-label="Shopping bag"><FiShoppingBag aria-hidden="true" /></Link>
               {menuButton("storefront-nav__icon storefront-nav__menu-toggle")}
             </>
           )}
         </div>
       </header>
 
-      <dialog id="storefront-mobile-menu" ref={mobileMenu} className="storefront-mobile-menu" aria-labelledby="mobile-menu-heading"
+      <dialog id="storefront-mobile-menu" ref={mobileMenu} className={`storefront-mobile-menu${menuSurfaceClass}`} aria-labelledby="mobile-menu-heading"
         onCancel={(event) => { event.preventDefault(); closeMenu(true); }}
         onClick={(event) => { if (event.target === event.currentTarget) closeMenu(true); }}>
         <div ref={mobilePanel} className="storefront-mobile-menu__panel">
@@ -298,18 +307,19 @@ export default function Navbar({ surface }) {
 
           <div className="storefront-mobile-menu__utility">
             <Link to="/products" state={searchState} onClick={(event) => followMenuLink(event, "/products", searchState)}><FiSearch aria-hidden="true" /> Search products</Link>
-            <Link to="/cart" onClick={(event) => followMenuLink(event, "/cart")}><FiShoppingBag aria-hidden="true" /> Shopping bag</Link>
+             <Link to="/cart" aria-current={onCart ? "page" : undefined} onClick={(event) => followMenuLink(event, "/cart")}><FiShoppingBag aria-hidden="true" /> Shopping bag</Link>
           </div>
 
           <div className="storefront-mobile-menu__account" aria-label="Account">
             {user ? (
               <>
                 {accountLinks.map(({ name, to, Icon }) => (
-                  <Link to={to} key={to} onClick={(event) => followMenuLink(event, to)}><Icon aria-hidden="true" /> {name}</Link>
+                   <NavLink to={to} key={to} end
+                     onClick={(event) => followMenuLink(event, to)}><Icon aria-hidden="true" /> {name}</NavLink>
                 ))}
                 <button type="button" onClick={handleLogout}><LuLogOut aria-hidden="true" /> Logout</button>
               </>
-            ) : <Link to="/login" onClick={(event) => followMenuLink(event, "/login")}><FiUser aria-hidden="true" /> Log in</Link>}
+            ) : <Link to="/login" state={signInState} onClick={(event) => followMenuLink(event, "/login", signInState)}><FiUser aria-hidden="true" /> Log in</Link>}
           </div>
 
           <div className="storefront-mobile-menu__signoff">

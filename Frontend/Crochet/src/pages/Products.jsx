@@ -1,14 +1,13 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useLocation } from "react-router-dom";
-import { AnimatePresence, MotionConfig } from "motion/react";
-import { AlertCircle, ArrowUpRight, Search, ShoppingBag, X } from "lucide-react";
+import { MotionConfig } from "motion/react";
+import { AlertCircle, Search, ShoppingBag, X } from "lucide-react";
 import ProductSearch from "../components/Products/ProductSearch";
-import ProductShowcase from "../components/Products/ProductShowcase";
-import ProductCatalogCard from "../components/Products/ProductCatalogCard";
+import ProductCatalogGrid, { CatalogEmpty, CatalogSkeleton } from "../components/Products/ProductCatalogGrid";
 import ProductCatalogFilters from "../components/Products/ProductCatalogFilters";
 import ProductCatalogPagination from "../components/Products/ProductCatalogPagination";
 import { useProductSearch } from "../components/Products/useProductSearch";
-import { PRODUCTS_PER_PAGE, useProductCatalog } from "../components/Products/useProductCatalog";
+import { useProductCatalog } from "../components/Products/useProductCatalog";
 import "../components/Products/productCatalog.css";
 
 const reduceMotion = "(prefers-reduced-motion: reduce)";
@@ -16,43 +15,6 @@ function watchMotionPreference(listener) {
   const query = window.matchMedia(reduceMotion);
   query.addEventListener("change", listener);
   return () => query.removeEventListener("change", listener);
-}
-
-function CatalogSkeleton() {
-  // The same photo frame and text rhythm as a product card (shadcn Skeleton).
-  return (
-    <div className="catalog-grid" aria-hidden="true">
-      {Array.from({ length: PRODUCTS_PER_PAGE }, (_, index) => (
-        <div className="catalog-skeleton" key={index}>
-          <div className="catalog-card__frame" data-slot="skeleton" />
-          <div className="catalog-skeleton__details">
-            <div data-slot="skeleton" />
-            <div data-slot="skeleton" />
-            <div data-slot="skeleton" />
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function CatalogEmpty({ icon: Icon, title, description, action, onAction }) {
-  return (
-    <div className="catalog-empty" data-slot="empty">
-      <div data-slot="empty-header">
-        <span className="catalog-empty__icon" data-slot="empty-icon"><Icon aria-hidden="true" /></span>
-        <h4 data-slot="empty-title">{title}</h4>
-        <p data-slot="empty-description">{description}</p>
-      </div>
-      {action && (
-        <div data-slot="empty-content">
-          <button type="button" className="brand-button brand-button--quiet" onClick={onAction}>
-            {action} <ArrowUpRight size={16} aria-hidden="true" />
-          </button>
-        </div>
-      )}
-    </div>
-  );
 }
 
 function CatalogResults({ catalog, resultsRef, query, categoryName, categoryNames, onClear, onPage, reduced }) {
@@ -96,15 +58,8 @@ function CatalogResults({ catalog, resultsRef, query, categoryName, categoryName
 
       <div aria-busy={loading}>
         {loading && !visible.length && <CatalogSkeleton />}
-        <ul className="catalog-grid" aria-label="Products" data-pending={loading || undefined}
-          inert={loading || error || !visible.length} hidden={!visible.length}>
-          <AnimatePresence initial={false} mode="popLayout">
-            {visible.map((product, index) => (
-              <ProductCatalogCard key={product._id} product={product} index={index} reduced={reduced}
-                categoryName={product.category?.name || categoryNames.get(product.category)} />
-            ))}
-          </AnimatePresence>
-        </ul>
+        <ProductCatalogGrid products={visible} reduced={reduced} categoryNames={categoryNames} prioritizeLead
+          loading={loading} error={error} />
         {error && (
           <CatalogEmpty icon={AlertCircle} title={current.message || "We couldn't search the collection."}
             description="Please try again in a moment." action="Try again" onAction={retry} />
@@ -131,9 +86,9 @@ export default function Products() {
   const reduced = useSyncExternalStore(watchMotionPreference, () => window.matchMedia(reduceMotion).matches);
   const liveSearch = useProductSearch(search);
   const catalog = useProductCatalog(liveSearch);
-  const { first, retryFirst, category, categories, changeCategory, goToPage, retryCategories } = catalog;
+  const { category, categories, changeCategory, goToPage, retryCategories } = catalog;
   const categoryName = categories.items.find((item) => item.slug === category)?.name || "All products";
-  const categoryNames = new Map(categories.items.map((item) => [item._id, item.name]));
+  const categoryNames = useMemo(() => new Map(categories.items.map((item) => [item._id, item.name])), [categories.items]);
 
   function changeSearch(value) {
     setSearch(value);
@@ -154,36 +109,32 @@ export default function Products() {
   }
 
   return (
-    <>
-      <ProductShowcase products={first.products} loading={first.status === "loading"}
-        error={first.status === "error" ? first.message : ""} onRetry={retryFirst} />
-      <MotionConfig reducedMotion={reduced ? "always" : "never"}>
-        <section id="products-catalog" className="product-catalog" aria-labelledby="products-catalog-title">
-          <div className="catalog-shell">
-            <header className="catalog-intro">
-              <div className="catalog-intro__heading">
-                <p className="catalog-eyebrow">The Soft Knot shop</p>
-                <h2 id="products-catalog-title">Explore the <span>crochet collection.</span></h2>
-              </div>
-              <div className="catalog-intro__browse">
-                <p>Find a little something for someone you love, or a handmade piece to keep for yourself.</p>
-                <ProductSearch value={search} onChange={changeSearch} search={liveSearch} reduced={reduced}
-                  focusKey={state?.focusProductSearch ? key : null}
-                  onViewResults={() => {
-                    if (liveSearch.query) changeCategory("");
-                    showResults(1);
-                  }} />
-              </div>
-            </header>
+    <MotionConfig reducedMotion={reduced ? "always" : "never"}>
+      <section id="products-catalog" className="product-catalog" aria-labelledby="products-catalog-title">
+        <div className="catalog-shell">
+          <header className="catalog-intro">
+            <div className="catalog-intro__heading">
+              <p className="catalog-eyebrow">The Soft Knot shop</p>
+              <h1 id="products-catalog-title">Explore the <span>crochet collection.</span></h1>
+            </div>
+            <div className="catalog-intro__browse">
+              <p>Find a little something for someone you love, or a handmade piece to keep for yourself.</p>
+              <ProductSearch value={search} onChange={changeSearch} search={liveSearch} reduced={reduced}
+                focusKey={state?.focusProductSearch ? key : null}
+                onViewResults={() => {
+                  if (liveSearch.query) changeCategory("");
+                  showResults(1);
+                }} />
+            </div>
+          </header>
 
-            <ProductCatalogFilters categories={categories} value={category} selectedLabel={categoryName}
-              onChange={changeCategory} onRetry={retryCategories} reduced={reduced} />
-            <CatalogResults catalog={catalog} resultsRef={results} query={liveSearch.query}
-              categoryName={categoryName} categoryNames={categoryNames} onClear={clearFilters}
-              onPage={showResults} reduced={reduced} />
-          </div>
-        </section>
-      </MotionConfig>
-    </>
+          <ProductCatalogFilters categories={categories} value={category} selectedLabel={categoryName}
+            onChange={changeCategory} onRetry={retryCategories} reduced={reduced} />
+          <CatalogResults catalog={catalog} resultsRef={results} query={liveSearch.query}
+            categoryName={categoryName} categoryNames={categoryNames} onClear={clearFilters}
+            onPage={showResults} reduced={reduced} />
+        </div>
+      </section>
+    </MotionConfig>
   );
 }

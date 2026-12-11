@@ -1,132 +1,143 @@
-import React, {useEffect, useState} from 'react'
-import { Link } from 'react-router-dom'
-import api from "../services/api"
-import { FiShoppingBag } from "react-icons/fi";
-import { FaExternalLinkAlt } from "react-icons/fa"
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { FiArrowUpRight } from "react-icons/fi";
+import { Link, useNavigate } from "react-router-dom";
+import { getPublicCategories } from "../services/publicCategories";
+import "./categoriesPage.css";
 
+function CategoryPanel({ category, priority }) {
+  const id = useId();
+  const navigate = useNavigate();
+  const [imageFailed, setImageFailed] = useState(false);
+  const description = category.description?.trim();
+  const path = `/categories/${encodeURIComponent(category.slug)}`;
 
-const CategoriesPage = () => {
-  const [categories, setCategories] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  function openCollection(event) {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.altKey || event.ctrlKey
+      || event.shiftKey || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
-   useEffect(() => {
-    const fetchCategories = async () => {
-      try {
-        const response = await api.get("/category");
-        setCategories(response.data.category || []);
-      } catch (err) {
-        console.error("Failed to fetch categories:", err);
-        setError("We couldn't load our categories. Please try again.");
-      } finally {
-        setLoading(false);
+    const { left, top, width, height } = event.currentTarget.getBoundingClientRect();
+    const photo = event.currentTarget.querySelector(".category-panel__image");
+    event.preventDefault();
+    navigate(path, {
+      state: {
+        categoryOpening: {
+          slug: category.slug,
+          image: photo?.getAttribute("src"),
+          from: { x: left + width / 2, y: top + height / 2, width, height },
+        },
+      },
+    });
+  }
+
+  return (
+    <Link className="category-panel" to={path} onClick={openCollection}
+      aria-labelledby={`${id}-shop`} aria-describedby={description ? `${id}-description` : undefined}>
+      {category.image && !imageFailed ? (
+        <img className="category-panel__image" src={category.image} alt=""
+          loading={priority ? "eager" : "lazy"} fetchPriority={priority ? "high" : undefined}
+          decoding="async" onError={() => setImageFailed(true)} />
+      ) : <span className="category-panel__image-note">Photo unavailable</span>}
+      <span className="category-panel__veil" aria-hidden="true" />
+      <h2 className="category-panel__title">{category.name}</h2>
+      <div className="category-panel__footer">
+        {description && <p id={`${id}-description`}>{description}</p>}
+        <span className="category-panel__shop" id={`${id}-shop`}>
+          <span>shop {category.name}</span>
+          <FiArrowUpRight aria-hidden="true" />
+        </span>
+      </div>
+    </Link>
+  );
+}
+
+function CategoryGrid({ categories }) {
+  const grid = useRef(null);
+
+  useLayoutEffect(() => {
+    if (!window.IntersectionObserver || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+    const element = grid.current;
+    const panels = [...element.children];
+    element.dataset.reveal = "";
+    // Observe the panels so even a long, single-column grid can clear the threshold.
+    const observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting || entry.intersectionRatio < 0.1) continue;
+        element.dataset.visible = "";
+        entry.target.dataset.visible = "";
+        observer.unobserve(entry.target);
       }
-    };
+    }, { threshold: 0.1, rootMargin: "0px 0px 100px" });
+    panels.forEach((panel) => observer.observe(panel));
 
-    fetchCategories();
+    return () => {
+      observer.disconnect();
+      delete element.dataset.reveal;
+    };
   }, []);
 
   return (
-    <section className="min-h-screen bg-cream py-14 sm:py-20">
-      <div className="site-container">
-        {/* Header */}
-        <div className="mb-10 max-w-2xl sm:mb-14">
-          <p className="eyebrow">Made with love, just for you</p>
-
-          <h1 className="mt-3 font-display text-4xl leading-tight text-charcoal sm:text-5xl md:text-6xl">
-            Explore our{" "}
-            <span className="italic text-sage">collections.</span>
-          </h1>
-
-          <p className="mt-5 max-w-xl text-sm leading-7 text-charcoal/65 sm:text-base">
-            From little keepsakes to thoughtful gifts, discover handmade
-            crochet pieces crafted with care in every stitch.
-          </p>
-        </div>
-
-        {/* Loading skeleton */}
-        {loading && (
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-            {Array.from({ length: 4 }).map((_, index) => (
-              <div
-                key={index}
-                className="aspect-[4/5] animate-pulse rounded-2xl bg-sage-light"
-              />
-            ))}
-          </div>
-        )}
-
-        {/* Error */}
-        {!loading && error && (
-          <p className="py-10 text-center text-sm text-charcoal/70">
-            {error}
-          </p>
-        )}
-
-        {/* Empty state */}
-        {!loading && !error && categories.length === 0 && (
-          <p className="py-10 text-center text-charcoal/60">
-            Our collections are coming soon.
-          </p>
-        )}
-
-        {/* Category cards */}
-        {!loading && !error && categories.length > 0 && (
-          <div className="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 sm:gap-x-5 lg:grid-cols-4 lg:gap-x-6 lg:gap-y-10">
-            {categories.map((category, index) => (
-              <Link
-                key={category._id}
-                to={`/categories/${category.slug}`}
-                className="group block min-w-0"
-              >
-                <div className="relative aspect-[4/5] overflow-hidden rounded-md bg-sage-light">
-                  {category.image ? (
-                    <img
-                      src={category.image}
-                      alt={category.name}
-                      loading="lazy"
-                      className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
-                    />
-                  ) : (
-                    <div className="flex h-full items-center justify-center text-sm text-charcoal/50">
-                      Image coming soon
-                    </div>
-                  )}
-
-                  {/* Gradient overlay */}
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-black/10 opacity-80 transition-opacity duration-300 group-hover:opacity-100" />
-
-                 
-
-                  {/* Arrow */}
-                  <span className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full border border-white/70 text-lg text-white transition-all duration-300 group-hover:bg-white group-hover:text-charcoal">
-                    <FiShoppingBag />
-                  </span>
-
-                  {/* Category information */}
-                  <div className="absolute inset-x-0 bottom-0 p-4 sm:p-5">
-                    <h2 className="font-display text-xl leading-snug text-white sm:text-2xl">
-                      {category.name}
-                    </h2>
-
-                    {category.description && (
-                      <p className="mt-2 line-clamp-2 text-xs leading-5 text-white/85 sm:text-sm">
-                        {category.description}
-                      </p>
-                    )}
-                  </div>
-                </div>
-
-                <p className="mt-3 text-xs text-charcoal/50 transition-colors group-hover:text-sage sm:text-sm">
-                  <div className='flex items-center gap-2'>Discover collection <FaExternalLinkAlt /></div>
-                </p>
-              </Link>
-            ))}
-          </div>
-        )}
-      </div>
-    </section>
-  )
+    <div className="categories-page__grid" ref={grid}>
+      {categories.map((category, index) => (
+        <CategoryPanel key={category._id ?? category.slug} category={category} priority={index === 0} />
+      ))}
+    </div>
+  );
 }
 
-export default CategoriesPage
+export default function CategoriesPage() {
+  const [result, setResult] = useState({ status: "loading" });
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    const request = new AbortController();
+
+    async function loadCategories() {
+      try {
+        const items = await getPublicCategories({ refresh: attempt > 0 });
+        if (!request.signal.aborted) {
+          setResult({ status: "ready", categories: items.filter((category) => category.isActive !== false) });
+        }
+      } catch {
+        if (!request.signal.aborted) setResult({ status: "error" });
+      }
+    }
+
+    loadCategories();
+    return () => request.abort();
+  }, [attempt]);
+
+  function retry() {
+    setResult({ status: "loading" });
+    setAttempt((current) => current + 1);
+  }
+
+  return (
+    <section className="categories-page" aria-labelledby="categories-heading">
+      <h1 className="sr-only" id="categories-heading">Explore our collections</h1>
+      {result.status === "loading" && (
+        <div className="categories-page__loading" role="status">
+          <p className="sr-only">Loading collections…</p>
+          <span className="categories-page__placeholder" aria-hidden="true" />
+          <span className="categories-page__placeholder" aria-hidden="true" />
+          <span className="categories-page__placeholder" aria-hidden="true" />
+        </div>
+      )}
+      {result.status === "error" && (
+        <div className="categories-page__notice">
+          <h2 role="status">We couldn’t load our collections.</h2>
+          <p>Please try again.</p>
+          <button className="brand-button" type="button" onClick={retry}>Try again</button>
+        </div>
+      )}
+      {result.status === "ready" && (
+        result.categories.length ? <CategoryGrid categories={result.categories} /> : (
+          <div className="categories-page__notice" role="status">
+            <h2>Our collections are coming soon.</h2>
+            <p>Come back to see what’s new in the crochet collection.</p>
+          </div>
+        )
+      )}
+    </section>
+  );
+}

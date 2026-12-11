@@ -6,6 +6,7 @@ import { useMousePosition } from "@/hooks/use-mouse-position"
 export function useElasticLineEvents(containerRef, isVertical, grabThreshold, releaseThreshold) {
   const mousePosition = useMousePosition(containerRef)
   const dimensions = useDimensions(containerRef)
+  const { width, height } = dimensions
   const [isGrabbed, setIsGrabbed] = useState(false)
   const [controlPoint, setControlPoint] = useState({
     x: dimensions.width / 2,
@@ -14,7 +15,6 @@ export function useElasticLineEvents(containerRef, isVertical, grabThreshold, re
 
   useEffect(() => {
     if (containerRef.current) {
-      const { width, height } = dimensions
       const x = mousePosition.x
       const y = mousePosition.y
 
@@ -53,7 +53,7 @@ export function useElasticLineEvents(containerRef, isVertical, grabThreshold, re
         setIsGrabbed(false)
       }
     }
-  }, [mousePosition, isVertical, isGrabbed, grabThreshold, releaseThreshold])
+  }, [mousePosition, isVertical, isGrabbed, grabThreshold, releaseThreshold, width, height, containerRef])
 
   return { isGrabbed, controlPoint }
 }

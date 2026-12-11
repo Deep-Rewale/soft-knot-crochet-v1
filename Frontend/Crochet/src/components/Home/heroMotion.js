@@ -124,7 +124,7 @@ export function animateHeroScene({ root, opening, entryLayer, entryMark, onShowN
     const first = root.querySelector(".art-hero__word--first");
     const second = root.querySelector(".art-hero__word--second");
     const description = root.querySelector(".art-hero__description");
-    const chrome = root.querySelectorAll(".art-hero__edition, .art-hero__details, .art-hero__navigation, .art-hero__commerce");
+    const chrome = root.querySelectorAll(".art-hero__edition, .art-hero__details, .art-hero__controls, .art-hero__commerce");
     const wordmark = document.querySelector("[data-hero-wordmark]");
     const nav = wordmark?.parentElement.querySelector(".storefront-nav__links");
     const start = animateEntry(timeline, entryLayer, entryMark, wordmark);

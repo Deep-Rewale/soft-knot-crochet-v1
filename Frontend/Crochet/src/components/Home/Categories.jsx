@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { FiArrowRight, FiChevronLeft, FiChevronRight } from "react-icons/fi";
 import { Link, useNavigate } from "react-router-dom";
-import api from "../../services/api";
+import { getPublicCategories } from "../../services/publicCategories";
 import { attachCategoryMotion } from "./categoryMotion";
 import "./categories.css";
 
@@ -36,9 +36,8 @@ export default function Categories() {
 
     async function fetchCategories() {
       try {
-        const { data } = await api.get("/category", { signal: request.signal, timeout: 10000 });
-        if (!Array.isArray(data.category)) throw new Error("Invalid category response");
-        if (!request.signal.aborted) setCategories(data.category);
+        const items = await getPublicCategories({ refresh: attempt > 0 });
+        if (!request.signal.aborted) setCategories(items);
       } catch {
         if (!request.signal.aborted) setError("Unable to load categories.");
       } finally {

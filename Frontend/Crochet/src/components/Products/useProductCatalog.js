@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import api from "../../services/api";
+import { getPublicCategories } from "../../services/publicCategories";
 
 export const PRODUCTS_PER_PAGE = 8;
 const empty = [];
@@ -38,16 +39,15 @@ export function useProductCatalog(search) {
 
   useEffect(() => {
     const request = new AbortController();
-    api.get("/category", { signal: request.signal, timeout }).then(({ data }) => {
-      if (!Array.isArray(data.category)) throw new Error("Invalid category response");
-      if (!request.signal.aborted) setCategories({ status: "ready", items: data.category });
+    getPublicCategories({ refresh: categoryListAttempt > 0 }).then((items) => {
+      if (!request.signal.aborted) setCategories({ status: "ready", items });
     }).catch(() => {
       if (!request.signal.aborted) setCategories({ status: "error", items: empty });
     });
     return () => request.abort();
   }, [categoryListAttempt]);
 
-  // Page one also seeds Kids Store. Later requests never replace that feed.
+  // Keep page one available when shoppers return from later pages or clear filters.
   useEffect(() => {
     const request = new AbortController();
     getPage(1, request.signal).then((result) => {
@@ -154,7 +154,7 @@ export function useProductCatalog(search) {
   }
 
   return {
-    first, retryFirst, current, retry, products, total, totalPages, displayPage, start, goToPage,
+    current, retry, products, total, totalPages, displayPage, start, goToPage,
     category, categories, changeCategory,
     retryCategories() {
       setCategories({ status: "loading", items: empty });

@@ -12,12 +12,11 @@ import {
   FiPlus,
   FiShoppingBag,
 } from "react-icons/fi";
-import toast from "react-hot-toast";
+import toast from "../common/storefrontToast";
 import { useAuth } from "@/context/useAuth";
 import api from "@/services/api";
 import { heroSlides } from "./heroPhotography";
 import { animateHeroScene, flyToShoppingBag } from "./heroMotion";
-import "./hero.css";
 
 const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
 const subscribeToMotion = (listener) => {
@@ -195,6 +194,7 @@ export default function Hero() {
       setQuantity(1);
     };
     const finish = () => {
+      if (isOpening) window.removeEventListener("keydown", skipForKeyboard, true);
       openingCompleted.current = true;
       moving.current = false;
       if (isOpening) setReady(true);
@@ -204,6 +204,10 @@ export default function Hero() {
       if (purchase) submitPurchase(purchase);
       else runQueuedSelection();
     };
+
+    function skipForKeyboard(event) {
+      if ((event.key === "Tab" || event.key === "Escape") && timeline.isActive()) timeline.progress(1);
+    }
 
     if (reduceMotion) {
       if (transitioning) showNext();
@@ -220,9 +224,6 @@ export default function Hero() {
       onShowNext: showNext,
       onComplete: finish,
     });
-    const skipForKeyboard = (event) => {
-      if ((event.key === "Tab" || event.key === "Escape") && timeline.isActive()) timeline.progress(1);
-    };
     if (isOpening) window.addEventListener("keydown", skipForKeyboard, true);
     return () => {
       window.removeEventListener("keydown", skipForKeyboard, true);
@@ -394,23 +395,25 @@ export default function Hero() {
         <p className="art-hero__description">
           Thoughtfully handmade crochet pieces to make everyday moments special.
         </p>
-        <div className="art-hero__navigation" aria-label="Featured photo controls">
-          <button className="art-hero__round" type="button" aria-label="Previous piece" onClick={() => manualStep(-1)}>
-            <FiChevronLeft aria-hidden="true" />
-          </button>
-          <span className="art-hero__count" aria-label={`Piece ${shownIndex + 1} of ${heroSlides.length}`}>
-            {String(shownIndex + 1).padStart(2, "0")} / {String(heroSlides.length).padStart(2, "0")}
-          </span>
-          <button className="art-hero__round" type="button" aria-label="Next piece" onClick={() => manualStep(1)}>
-            <FiChevronRight aria-hidden="true" />
-          </button>
-          {!reduceMotion && (
-            <button className="art-hero__round art-hero__pause" type="button"
-              aria-label={playing ? "Pause slideshow" : "Play slideshow"}
-              onClick={() => setPlaying((previous) => !previous)}>
-              {playing ? <FiPause aria-hidden="true" /> : <FiPlay aria-hidden="true" />}
+        <div className="art-hero__navigation">
+          <div className="art-hero__controls" role="group" aria-label="Featured photo controls">
+            <button className="art-hero__round" type="button" aria-label="Previous piece" onClick={() => manualStep(-1)}>
+              <FiChevronLeft aria-hidden="true" />
             </button>
-          )}
+            <span className="art-hero__count" aria-label={`Piece ${shownIndex + 1} of ${heroSlides.length}`}>
+              {String(shownIndex + 1).padStart(2, "0")} / {String(heroSlides.length).padStart(2, "0")}
+            </span>
+            <button className="art-hero__round" type="button" aria-label="Next piece" onClick={() => manualStep(1)}>
+              <FiChevronRight aria-hidden="true" />
+            </button>
+            {!reduceMotion && (
+              <button className="art-hero__round art-hero__pause" type="button"
+                aria-label={playing ? "Pause slideshow" : "Play slideshow"}
+                onClick={() => setPlaying((previous) => !previous)}>
+                {playing ? <FiPause aria-hidden="true" /> : <FiPlay aria-hidden="true" />}
+              </button>
+            )}
+          </div>
         </div>
       </div>
 

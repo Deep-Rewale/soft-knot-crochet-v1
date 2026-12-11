@@ -312,11 +312,14 @@
 .art-hero__navigation {
   top: calc(720 * var(--u));
   left: calc(var(--main-x) * var(--u));
+  translate: -50% 0;
+  pointer-events: auto;
+}
+
+.art-hero__controls {
   display: flex;
   align-items: center;
   gap: max(5px, calc(11 * var(--u)));
-  translate: -50% 0;
-  pointer-events: auto;
 }
 
 .art-hero__round {
@@ -673,7 +676,7 @@
     translate: none;
   }
 
-  .art-hero__navigation {
+  .art-hero__controls {
     gap: 0.55rem;
   }
 

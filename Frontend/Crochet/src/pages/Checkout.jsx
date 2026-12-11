@@ -1,29 +1,54 @@
-import React, { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import toast from "react-hot-toast";
+import { useEffect, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { Dialog } from "@base-ui/react/dialog";
+import { AlertCircle, ArrowUpRight, Clock3, ShieldCheck } from "lucide-react";
+import { useReducedMotion } from "motion/react";
 import api from "../services/api";
+import { useAuth } from "../context/useAuth";
+import CartNumber from "../components/Cart/CartNumber";
+import { readBag } from "../components/Cart/useShoppingBag";
+import CheckoutAction from "../components/common/CheckoutAction";
+import useCheckoutPayment from "./useCheckoutPayment";
 import { RiSecurePaymentLine } from "react-icons/ri";
-import { FaMapLocationDot } from "react-icons/fa6";
 import { LuMapPinCheckInside } from "react-icons/lu";
 import { IoCheckmarkOutline } from "react-icons/io5";
-import { IoCashOutline } from "react-icons/io5";
-import { MdOutlinePayment } from "react-icons/md";
 import { SiRazorpay } from "react-icons/si";
 import { CiDeliveryTruck } from "react-icons/ci";
-import { MdOutlinePayments } from "react-icons/md";
 import { IoIosArrowBack } from "react-icons/io";
-import { FaCheck } from "react-icons/fa";
+import "./checkout.css";
 
+const checkoutLogin = { returnToCheckout: true };
 
-const EMPTY_ADDRESS = {
-  fullName: "",
-  phoneNumber: "",
-  address: "",
-  city: "",
-  state: "",
-  country: "",
-  pincode: "",
-};
+async function readAddresses(signal) {
+  const { data } = await api.get("/addresses", { signal, timeout: 10000 });
+  if (!Array.isArray(data?.addresses)) throw new Error("Invalid address response");
+  return data.addresses;
+}
+
+function useCheckoutRead(user, read, expireSession) {
+  const [attempt, setAttempt] = useState(0);
+  const [result, setResult] = useState(null);
+
+  useEffect(() => {
+    if (!user) return;
+    const request = new AbortController();
+    read(request.signal).then((data) => {
+      if (!request.signal.aborted) setResult({ user, attempt, status: "ready", data });
+    }).catch((error) => {
+      if (request.signal.aborted) return;
+      if (error.response?.status === 401) expireSession();
+      else setResult({ user, attempt, status: "error" });
+    });
+    return () => request.abort();
+  }, [user, attempt, read, expireSession]);
+
+  const current = result?.user === user && result?.attempt === attempt ? result : null;
+  return {
+    status: current?.status ?? "loading",
+    data: current?.data,
+    retry: () => setAttempt((previous) => previous + 1),
+  };
+}
 
 const formatPrice = (amount = 0) =>
   new Intl.NumberFormat("en-IN", {
@@ -34,404 +59,126 @@ const formatPrice = (amount = 0) =>
 
 const Checkout = () => {
   const navigate = useNavigate();
-
-  const [cart, setCart] = useState(null);
-  const [addresses, setAddresses] = useState([]);
-  const [selectedAddress, setSelectedAddress] = useState(null);
-  const [newAddress, setNewAddress] = useState(EMPTY_ADDRESS);
-
-  const [cartLoading, setCartLoading] = useState(true);
-  const [addressLoading, setAddressLoading] = useState(true);
+  const { user, sessionStatus, getCurrentUser, expireSession } = useAuth();
+  const cartRead = useCheckoutRead(user, readBag, expireSession);
+  const addressRead = useCheckoutRead(user, readAddresses, expireSession);
+  const { stage: paymentStage, result: paymentResult, notice, start, dismissResult } = useCheckoutPayment({
+    expireSession, refreshCart: cartRead.retry,
+  });
+  const [selectedAddressId, setSelectedAddressId] = useState(null);
   const [showAddresses, setShowAddresses] = useState(false);
-  const [showAddAddress, setShowAddAddress] = useState(false);
 
-  const [savingAddress, setSavingAddress] = useState(false);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-
-  const [paymentMethod, setPaymentMethod] = useState("COD");
-  const [paymentStage, setPaymentStage] = useState("idle");
-  const [paymentResult, setPaymentResult] = useState(null);
-
+  const cart = cartRead.data;
+  const addresses = addressRead.data ?? [];
+  const selectedAddress = addresses.find((address) => address._id === selectedAddressId)
+    ?? addresses.find((address) => address.isDefault)
+    ?? (addresses.length === 1 ? addresses[0] : null);
   const cartItems = cart?.items || [];
   const subtotal = Number(cart?.totalPrice) || 0;
   const shippingPrice = Number(cart?.shippingPrice) || 0;
   const total = subtotal + shippingPrice;
-
-  // Fetch cart and saved addresses.
-  useEffect(() => {
-    let active = true;
-
-    const fetchCart = async () => {
-      try {
-        const response = await api.get("/cart");
-
-        if (active) {
-          setCart(response.data.cart);
-        }
-      } catch (error) {
-        if (active) {
-          toast.error(
-            error.response?.data?.message || "Unable to load your cart."
-          );
-        }
-      } finally {
-        if (active) setCartLoading(false);
-      }
-    };
-
-    const fetchAddresses = async () => {
-      try {
-        const response = await api.get("/addresses");
-        const savedAddresses = response.data.addresses || [];
-
-        if (!active) return;
-
-        setAddresses(savedAddresses);
-
-        const defaultAddress = savedAddresses.find(
-          (address) => address.isDefault
-        );
-
-        if (defaultAddress) {
-          setSelectedAddress(defaultAddress);
-        } else if (savedAddresses.length === 1) {
-          setSelectedAddress(savedAddresses[0]);
-        }
-      } catch (error) {
-        if (active) {
-          toast.error(
-            error.response?.data?.message ||
-            "Unable to load saved addresses."
-          );
-        }
-      } finally {
-        if (active) setAddressLoading(false);
-      }
-    };
-
-    fetchCart();
-    fetchAddresses();
-
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  // Load Razorpay checkout script.
-  useEffect(() => {
-    const scriptId = "razorpay-checkout-script";
-
-    if (document.getElementById(scriptId)) return;
-
-    const script = document.createElement("script");
-    script.id = scriptId;
-    script.src = "https://checkout.razorpay.com/v1/checkout.js";
-    script.async = true;
-
-    script.onerror = () => {
-      console.error("Unable to load Razorpay checkout.");
-    };
-
-    document.body.appendChild(script);
-  }, []);
+  const addressLoading = addressRead.status === "loading";
+  const isPaymentBusy = paymentStage === "creating" || paymentStage === "verifying";
+  const isSubmitting = paymentStage !== "idle";
+  const paymentOutcome = paymentResult?.type;
+  const canPay = sessionStatus === "ready" && cartRead.status === "ready" && cartItems.length > 0
+    && addressRead.status === "ready" && selectedAddress && !isSubmitting && !paymentResult;
 
   const handleSelectAddress = (address) => {
-    setSelectedAddress(address);
+    setSelectedAddressId(address._id);
     setShowAddresses(false);
   };
 
-  const handleNewAddressChange = (event) => {
-    const { name, value } = event.target;
-
-    setNewAddress((previous) => ({
-      ...previous,
-      [name]: value,
-    }));
-  };
-
-  const handleAddNewAddress = async (event) => {
-    event.preventDefault();
-
-    if (savingAddress) return;
-
-    setSavingAddress(true);
-
-    try {
-      const response = await api.post("/addresses", newAddress);
-      const savedAddress = response.data.address;
-
-      if (!savedAddress) {
-        throw new Error("The server did not return the saved address.");
-      }
-
-      setAddresses((previous) => [...previous, savedAddress]);
-      setSelectedAddress(savedAddress);
-      setNewAddress({ ...EMPTY_ADDRESS });
-      setShowAddAddress(false);
-      setShowAddresses(false);
-
-      toast.success("Address saved and selected.");
-    } catch (error) {
-      toast.error(
-        error.response?.data?.message ||
-        error.message ||
-        "Unable to save address."
-      );
-    } finally {
-      setSavingAddress(false);
-    }
-  };
-
-  const handlePlaceOrder = async () => {
-    if (isSubmitting) return;
-
-    if (cartLoading || addressLoading) {
-      toast.error("Please wait until checkout finishes loading.");
-      return;
-    }
-
-    if (!cartItems.length) {
-      toast.error("Your cart is empty.");
-      return;
-    }
-
-    if (!selectedAddress) {
-      toast.error("Please select a delivery address.");
-      return;
-    }
-
-    const shippingAddress = {
-      fullName: selectedAddress.fullName,
-      phoneNumber: selectedAddress.phoneNumber,
-      address: selectedAddress.address,
-      city: selectedAddress.city,
-      state: selectedAddress.state,
-      country: selectedAddress.country,
-      pincode: selectedAddress.pincode,
-    };
-
-    setIsSubmitting(true);
-    setPaymentResult(null);
-
-    // CASH ON DELIVERY
-    if (paymentMethod === "COD") {
-      setPaymentStage("placing");
-
-      try {
-        await api.post("/orders", {
-          shippingAddress,
-          paymentMethod: "COD",
-        });
-
-        setPaymentStage("idle");
-        toast.success("Your order has been placed!");
-        navigate("/orders");
-      } catch (error) {
-        setPaymentStage("idle");
-        setIsSubmitting(false);
-
-        toast.error(
-          error.response?.data?.message || "Unable to place your order."
-        );
-      }
-
-      return;
-    }
-
-    // ONLINE PAYMENT
-    try {
-      setPaymentStage("creating");
-
-      // Your backend gets the cart from req.user.id.
-      const response = await api.post("/payment/create-order");
-      const razorpayOrder = response.data.order;
-
-      if (!razorpayOrder?.id) {
-        throw new Error("Unable to create the Razorpay order.");
-      }
-
-      if (!window.Razorpay) {
-        throw new Error(
-          "Razorpay is not ready. Please refresh and try again."
-        );
-      }
-
-      const razorpayKey = import.meta.env.VITE_RAZORPAY_KEY_ID;
-
-      if (!razorpayKey) {
-        throw new Error("Razorpay key is missing from your environment.");
-      }
-
-      const razorpay = new window.Razorpay({
-        key: razorpayKey,
-        amount: razorpayOrder.amount,
-        currency: razorpayOrder.currency || "INR",
-
-        name: "Soft Knot Crochet",
-        image: "https://ik.imagekit.io/Deepuuu28/category_folder/category_image/category_1788348289463_geufP1kF32?updatedAt=1788348241124",
-        description: "Your handmade crochet order",
-        order_id: razorpayOrder.id,
-
-        prefill: {
-          name: shippingAddress.fullName,
-          contact: shippingAddress.phoneNumber,
-        },
-
-        theme: {
-          color: "#5F7355",
-        },
-
-        modal: {
-          ondismiss: () => {
-            setPaymentStage("idle");
-            setIsSubmitting(false);
-          },
-        },
-
-        handler: async (paymentResponse) => {
-          setPaymentStage("verifying");
-
-          try {
-            const verificationResponse = await api.post("/payment/verify", {
-              razorpay_order_id: paymentResponse.razorpay_order_id,
-              razorpay_payment_id: paymentResponse.razorpay_payment_id,
-              razorpay_signature: paymentResponse.razorpay_signature,
-              shippingAddress,
-            });
-
-            if (!verificationResponse.data.success) {
-              throw new Error("Payment verification was unsuccessful.");
-            }
-
-            setPaymentResult("success");
-          } catch (error) {
-            console.error("Payment verification error:", error);
-
-            // A network error doesn't necessarily mean payment failed.
-            setPaymentResult("pending");
-          } finally {
-            setPaymentStage("idle");
-            setIsSubmitting(false);
-          }
-        },
-      });
-
-      razorpay.on("payment.failed", () => {
-        setPaymentStage("idle");
-        setIsSubmitting(false);
-        setPaymentResult("failed");
-      });
-
-      setPaymentStage("idle");
-      razorpay.open();
-    } catch (error) {
-      console.error("Online payment error:", error);
-
-      setPaymentStage("idle");
-      setIsSubmitting(false);
-
-      toast.error(
-        error.response?.data?.message ||
-        error.message ||
-        "Unable to start payment."
-      );
-    }
-  };
-
-  const isPaymentBusy = [
-    "creating",
-    "verifying",
-    "placing",
-  ].includes(paymentStage);
+  const reducedMotion = useReducedMotion();
 
   return (
-    <main className="min-h-screen bg-cream pb-16 pt-8 text-charcoal sm:pt-12">
-      <div className="site-container">
+    <section className="checkout-page" aria-labelledby="checkout-heading">
+      <div className="catalog-shell" inert={isPaymentBusy}>
         {/* HEADER */}
-        <header className="mb-8 flex flex-col gap-4 border-b border-border pb-7 sm:mb-10 sm:flex-row sm:items-end sm:justify-between">
+        <header className="checkout-heading">
           <div>
-            <p className="eyebrow mb-3">SOFT KNOT CROCHET</p>
-            <h1 className="font-display text-3xl sm:text-4xl lg:text-5xl">
-              Checkout
-            </h1>
-            <p className="mt-3 max-w-lg text-sm leading-6 text-charcoal/60 sm:text-base">
-              A few final details, and your handmade favourites will be on
-              their way to you.
-            </p>
+            <p className="checkout-eyebrow">The Soft Knot shop</p>
+            <h1 id="checkout-heading" tabIndex={-1}>Checkout<span>.</span></h1>
+            <p className="checkout-heading__intro">A few final details before your handmade favourites are on their way.</p>
           </div>
 
-          <div className="flex items-center gap-2 text-md text-sage">
-            <span className="flex h-12 w-12 items-center justify-center rounded-full bg-sage text-white">
-              <RiSecurePaymentLine size={24} />
-            </span>
-            <span className="font-medium">Secure checkout</span>
+          <div className="checkout-secure">
+            <span className="checkout-icon"><ShieldCheck size={20} aria-hidden="true" /></span>
+            <span>Secure checkout</span>
           </div>
         </header>
 
-        {cartLoading ? (
-          <CheckoutSkeleton />
+        {sessionStatus === "loading" ? (
+          <CheckoutSkeleton message="Checking your sign-in session." />
+        ) : sessionStatus === "guest" || sessionStatus === "expired" ? (
+          <CheckoutState title={sessionStatus === "expired" ? "Your session has expired" : "Sign in to check out"}
+            description="Sign in to load your bag and delivery addresses.">
+            <Link to="/login" state={checkoutLogin} className="brand-button">Sign in</Link>
+            <Link to="/products" className="brand-button checkout-quiet">Continue shopping</Link>
+          </CheckoutState>
+        ) : sessionStatus === "error" ? (
+          <CheckoutState error title="We couldn’t check your session" description="Try again to reconnect to your account.">
+            <button type="button" className="brand-button" onClick={getCurrentUser}>Try again</button>
+            <Link to="/products" className="brand-button checkout-quiet">Continue shopping</Link>
+          </CheckoutState>
+        ) : cartRead.status === "loading" ? (
+          <CheckoutSkeleton message="Loading your cart." />
+        ) : cartRead.status === "error" ? (
+          <CheckoutState error title="We couldn’t load your cart" description="Try again to load the items in your bag.">
+            <button type="button" className="brand-button" onClick={cartRead.retry}>Try again</button>
+            <Link to="/cart" className="brand-button checkout-quiet">Return to cart</Link>
+          </CheckoutState>
         ) : !cartItems.length ? (
-          <section className="rounded-3xl border border-border bg-white px-6 py-16 text-center sm:px-10">
-            <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-full bg-sage-light text-sage">
-              <CartIcon />
-            </div>
-            <h2 className="font-display text-2xl">Your cart is waiting</h2>
-            <p className="mt-2 text-sm text-charcoal/60">
-              Add something lovely before heading to checkout.
-            </p>
-            <button
-              type="button"
-              onClick={() => navigate("/cart")}
-              className="btn-primary mt-6"
-            >
-              Return to cart
-            </button>
-          </section>
+          <CheckoutState title="Your cart is empty" description="Add something lovely before heading to checkout.">
+            <Link to="/products" className="brand-button">Browse products</Link>
+          </CheckoutState>
         ) : (
-          <div className="grid grid-cols-1 items-start gap-7 lg:grid-cols-[minmax(0,1fr)_390px] lg:gap-10 xl:grid-cols-[minmax(0,1fr)_420px]">
+          <div className="checkout-layout checkout-layout--ready">
             {/* LEFT COLUMN */}
             <div className="space-y-6">
               {/* DELIVERY ADDRESS */}
-              <section className="overflow-hidden rounded-md border border-border bg-white">
-                <div className="flex items-center justify-between gap-4 border-b border-border px-5 py-5 sm:px-7">
-                  <div className="flex items-center gap-3">
-                    <span className="flex h-12 w-12 items-center justify-center rounded-md bg-sage-light text-sage">
-                      <FaMapLocationDot size={24} />
-                    </span>
+              <section className="checkout-panel" aria-labelledby="checkout-delivery-heading">
+                <div className="checkout-panel__heading checkout-panel__heading--actions">
+                  <div className="checkout-step">
+                    <span className="checkout-icon" aria-hidden="true">01</span>
                     <div>
-                      <h2 className="font-display text-xl sm:text-2xl">
-                        Delivery address
-                      </h2>
-                      <p className="mt-1 text-xs text-charcoal/50 sm:text-sm">
-                        Where should we send your order?
-                      </p>
+                      <h2 id="checkout-delivery-heading">Delivery address</h2>
+                      <p>Where should we send your order?</p>
                     </div>
                   </div>
 
                   {!addressLoading && addresses.length > 0 && (
                     <button
                       type="button"
-                      onClick={() => {
-                        setShowAddresses((previous) => !previous);
-                        setShowAddAddress(false);
-                      }}
-                      className="shrink-0 btn-secondary text-sm font-semibold text-sage hover:text-charcoal"
+                      onClick={() => setShowAddresses((previous) => !previous)}
+                      className="brand-button checkout-quiet"
+                      aria-expanded={showAddresses}
                     >
-                      {showAddresses ? "Close" : "Change"}
+                      {showAddresses ? "Close" : selectedAddress ? "Change" : "Choose"}
                     </button>
                   )}
                 </div>
 
-                <div className="p-5 sm:p-7">
+                <div className="checkout-panel__body">
                   {addressLoading ? (
-                    <AddressSkeleton />
+                    <>
+                      <p className="sr-only" role="status">Loading delivery addresses.</p>
+                      <AddressSkeleton />
+                    </>
+                  ) : addressRead.status === "error" ? (
+                    <div className="checkout-choice checkout-choice--empty">
+                      <p role="alert" className="font-medium">We couldn’t load your delivery addresses.</p>
+                      <button type="button" className="brand-button checkout-quiet mt-4" onClick={addressRead.retry}>
+                        Retry addresses
+                      </button>
+                    </div>
                   ) : (
                     <>
                       {selectedAddress && !showAddresses && (
-                        <div className="rounded-md border border-sage/40 bg-sage-light/50 p-4 sm:p-5">
+                        <div className="checkout-choice checkout-choice--selected">
                           <div className="flex items-start gap-3">
-                            <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-sage text-xs text-white">
-                              <LuMapPinCheckInside size={18} />
+                            <span className="checkout-choice__icon">
+                              <LuMapPinCheckInside size={18} aria-hidden="true" />
                             </span>
 
                             <div className="min-w-0 flex-1">
@@ -441,9 +188,7 @@ const Checkout = () => {
                                 </h3>
 
                                 {selectedAddress.isDefault && (
-                                  <span className="rounded-md bg-white px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-sage">
-                                    Default
-                                  </span>
+                                  <span className="checkout-choice__tag">Default</span>
                                 )}
                               </div>
 
@@ -466,13 +211,16 @@ const Checkout = () => {
                       )}
 
                       {!selectedAddress && !showAddresses && (
-                        <div className="rounded-md border border-dashed border-border bg-cream/70 p-6 text-center">
+                        <div className="checkout-choice checkout-choice--empty">
                           <p className="font-medium">
                             No delivery address selected
                           </p>
-                          <p className="mt-1 text-sm text-charcoal/55">
-                            Choose a saved address or add a new one.
+                          <p className="mt-1 text-sm text-charcoal/65">
+                            {addresses.length ? "Choose one of your saved addresses to continue." : "Save an address before placing your order."}
                           </p>
+                          {!addresses.length && <Link className="brand-button checkout-quiet mt-4" to="/addresses">
+                            Manage addresses <ArrowUpRight size={16} aria-hidden="true" />
+                          </Link>}
                         </div>
                       )}
 
@@ -487,17 +235,13 @@ const Checkout = () => {
                                 type="button"
                                 key={address._id}
                                 onClick={() => handleSelectAddress(address)}
-                                className={`w-full rounded-md border p-4 text-left transition ${selected
-                                    ? "border-sage bg-sage-light/50"
-                                    : "border-border hover:border-sage/60 hover:bg-cream/60"
-                                  }`}
+                                className="checkout-choice w-full text-left"
+                                aria-pressed={selected}
                               >
-                                <div className="flex items-start gap-3">
+                                <span className="flex items-start gap-3">
                                   <span
-                                    className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border ${selected
-                                        ? "border-sage bg-sage text-white"
-                                        : "border-border bg-white"
-                                      }`}
+                                    className="checkout-choice__mark"
+                                    aria-hidden="true"
                                   >
                                     {selected && (
                                       <span className="text-xs"><IoCheckmarkOutline size={18} /></span>
@@ -508,9 +252,7 @@ const Checkout = () => {
                                     <span className="flex flex-wrap items-center gap-2 font-semibold">
                                       {address.fullName}
                                       {address.isDefault && (
-                                        <span className="text-[10px] font-bold uppercase tracking-wide text-sage">
-                                          Default
-                                        </span>
+                                        <span className="checkout-choice__tag">Default</span>
                                       )}
                                     </span>
 
@@ -523,31 +265,12 @@ const Checkout = () => {
                                       {address.phoneNumber}
                                     </span>
                                   </span>
-                                </div>
+                                </span>
                               </button>
                             );
                           })}
                         </div>
                       )}
-
-                      <div className="mt-5 flex flex-wrap gap-3">
-
-
-                        {addresses.length > 0 && !showAddresses && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setShowAddresses(true);
-                              setShowAddAddress(false);
-                            }}
-                            className="rounded-md px-4 py-3 text-sm btn-secondary font-semibold text-charcoal/65 transition  hover:text-charcoal"
-                          >
-                            View saved addresses
-                          </button>
-                        )}
-                      </div>
-
-                      {/* SEPARATE ADDRESS FORM */}
 
                     </>
                   )}
@@ -555,67 +278,41 @@ const Checkout = () => {
               </section>
 
               {/* PAYMENT METHOD */}
-              <section className="overflow-hidden rounded-md border border-border bg-white">
-                <div className="flex items-center gap-3 border-b border-border px-5 py-5 sm:px-7">
-                  <span className="flex h-10 w-10 items-center justify-center rounded-full bg-sage-light text-sage">
-                    <MdOutlinePayment size={23} />
-                  </span>
+              <section className="checkout-panel" aria-labelledby="checkout-payment-heading">
+                <div className="checkout-panel__heading checkout-step">
+                  <span className="checkout-icon" aria-hidden="true">02</span>
                   <div>
-                    <h2 className="font-display text-xl sm:text-2xl">
-                      Payment method
-                    </h2>
-                    <p className="mt-1 text-xs text-charcoal/50 sm:text-sm">
-                      Choose how you would like to pay.
-                    </p>
+                    <h2 id="checkout-payment-heading">Payment method</h2>
+                    <p>Pay securely online.</p>
                   </div>
                 </div>
 
-                <div className="space-y-3 p-5 sm:p-7">
-                  <PaymentOption
-                    selected={paymentMethod === "COD"}
-                    onClick={() => setPaymentMethod("COD")}
-                    title="Cash on Delivery"
-                    description="Pay when your order arrives."
-                    icon={<IoCashOutline />}
-                    tag="Pay later"
-                  />
-
-                  <PaymentOption
-                    selected={paymentMethod === "ONLINE"}
-                    onClick={() => setPaymentMethod("ONLINE")}
-                    title="Pay Online"
-                    description="Pay securely using Razorpay."
-                    icon={<SiRazorpay />}
-                    tag="Secure payment"
-                  />
-
-                  {paymentMethod === "ONLINE" && (
-                    <div className="flex items-start gap-3 rounded-md bg-sage-light/60 p-4">
-                      <span className="mt-0.5 text-sage">
-                        <LockIcon />
-                      </span>
-                      <p className="text-xs leading-5 text-charcoal/65 sm:text-sm">
-                        Your payment is handled by Razorpay. Keep this page
-                        open while your payment is being verified.
+                <div className="checkout-panel__body space-y-3">
+                  <div className="checkout-choice checkout-choice--selected checkout-payment-option">
+                    <span className="checkout-choice__icon" aria-hidden="true"><SiRazorpay /></span>
+                    <div className="min-w-0">
+                      <p className="font-semibold">Razorpay <span className="checkout-choice__tag">Online payment</span></p>
+                      <p className="mt-1 text-sm text-charcoal/70">
+                        Keep this page open while your payment is being verified.
                       </p>
                     </div>
-                  )}
+                  </div>
                 </div>
               </section>
             </div>
 
             {/* RIGHT COLUMN: ORDER SUMMARY */}
-            <aside className="lg:sticky lg:top-6">
-              <section className="overflow-hidden rounded-md border border-border bg-white">
-                <div className="border-b border-border px-5 py-5 sm:px-6">
-                  <h2 className="font-display text-2xl">Your order</h2>
-                  <p className="mt-1 text-sm text-charcoal/55">
+            <aside className="checkout-summary" aria-labelledby="checkout-summary-heading">
+              <section className="checkout-panel">
+                <div className="checkout-panel__heading">
+                  <h2 id="checkout-summary-heading">Order summary</h2>
+                  <p>
                     {cartItems.length}{" "}
                     {cartItems.length === 1 ? "item" : "items"} in your bag
                   </p>
                 </div>
 
-                <div className="max-h-[380px] space-y-4 overflow-y-auto px-5 py-5 sm:px-6">
+                <div className="checkout-summary__items checkout-panel__body">
                   {cartItems.map((item, index) => {
                     const product = item.product || item.productId || {};
                     const firstImage =
@@ -637,9 +334,9 @@ const Checkout = () => {
                     return (
                       <div
                         key={item._id || product._id || index}
-                        className="flex gap-3"
+                        className="checkout-summary__item"
                       >
-                        <div className="relative h-[84px] w-[76px] shrink-0 overflow-hidden rounded-md bg-cream">
+                        <div className="checkout-summary__photo">
                           {image ? (
                             <img
                               src={image}
@@ -652,20 +349,14 @@ const Checkout = () => {
                               <ProductIcon />
                             </div>
                           )}
-
-                          <span className="absolute right-1 top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-cream px-1 text-[10px] font-semibold text-charcoal">
-                            {quantity}
-                          </span>
                         </div>
 
                         <div className="flex min-w-0 flex-1 flex-col justify-between py-1">
                           <div>
-                            <p className="line-clamp-2 text-sm font-semibold leading-5">
+                            <p className="checkout-summary__name">
                               {name}
                             </p>
-                            <p className="mt-1 text-sm text-charcoal/50">
-                              Qty: {quantity}
-                            </p>
+                            <p className="checkout-summary__quantity">Qty {quantity}</p>
                           </div>
 
                           <p className="text-sm font-semibold">
@@ -677,7 +368,7 @@ const Checkout = () => {
                   })}
                 </div>
 
-                <div className="border-t border-border px-5 py-5 sm:px-6">
+                <div className="checkout-panel__body checkout-summary__details">
                   <div className="space-y-3 text-sm">
                     <div className="flex items-center justify-between gap-4 text-charcoal/65">
                       <span>Subtotal</span>
@@ -691,7 +382,7 @@ const Checkout = () => {
                       <span
                         className={
                           shippingPrice === 0
-                            ? "font-semibold text-sage"
+                            ? "font-semibold text-[var(--brand-green)]"
                             : "font-medium text-charcoal"
                         }
                       >
@@ -701,67 +392,45 @@ const Checkout = () => {
                       </span>
                     </div>
 
-                    <div className="my-2 border-t border-dashed border-border" />
-
-                    <div className="flex items-end justify-between gap-4">
+                    <div className="checkout-summary__total">
                       <div>
                         <p className="font-semibold">Total</p>
-                        <p className="mt-1 text-xs text-charcoal/45">
-                          {paymentMethod === "COD"
-                            ? "Pay when delivered"
-                            : "Pay securely online"}
-                        </p>
+                        <p className="mt-1 text-xs text-charcoal/65">Pay securely online</p>
                       </div>
 
-                      <p className="font-sans text-2xl font-semibold">
-                        {formatPrice(total)}
+                      <p className="checkout-summary__amount">
+                        <CartNumber text={formatPrice(total)} value={total} reduced={reducedMotion} />
                       </p>
                     </div>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={handlePlaceOrder}
-                    disabled={
-                      isSubmitting ||
-                      isPaymentBusy ||
-                      !selectedAddress ||
-                      addressLoading ||
-                      cartLoading
-                    }
-                    className="btn-primary mt-6 flex w-full items-center justify-center gap-2 disabled:cursor-not-allowed disabled:opacity-60"
+                  <CheckoutAction
+                    onClick={() => { if (canPay) start({ address: selectedAddress, total }); }}
+                    disabled={!canPay}
+                    className="checkout-summary__submit"
                   >
                     {isPaymentBusy ? (
                       <>
                         <Spinner />
-                        {paymentStage === "placing"
-                          ? "Placing order..."
-                          : paymentStage === "verifying"
-                            ? "Verifying payment..."
-                            : "Preparing payment..."}
+                        {paymentStage === "verifying" ? "Verifying payment..." : "Preparing payment..."}
                       </>
                     ) : isSubmitting ? (
                       <>
                         <Spinner />
                         Processing...
                       </>
-                    ) : paymentMethod === "COD" ? (
-                      <>
-                        <MdOutlinePayments size={18} />
-                        Place order
-                      </>
-
                     ) : (
                       <>
-                        <RiSecurePaymentLine size={20} />
+                        <RiSecurePaymentLine size={20} aria-hidden="true" />
                         Continue to payment
                       </>
                     )}
-                  </button>
+                  </CheckoutAction>
 
-                  {!selectedAddress && !addressLoading && (
-                    <p className="mt-3 text-center text-xs text-amber-700">
-                      Select or add a delivery address to continue.
+                  {notice && <p className="mt-3 text-center text-sm" role="status">{notice}</p>}
+                  {!selectedAddress && addressRead.status === "ready" && (
+                    <p className="mt-3 text-center text-xs text-charcoal/70">
+                      A delivery address is required to continue.
                     </p>
                   )}
 
@@ -773,20 +442,12 @@ const Checkout = () => {
                   <button
                     type="button"
                     onClick={() => navigate("/cart")}
-                    className="mt-4 flex items-center gap-2 w-full btn-secondary text-center text-sm font-semibold text-charcoal/60 transition hover:text-sage"
+                    className="brand-button checkout-quiet mt-4 w-full"
                   >
-                    <IoIosArrowBack size={18} /> Back to cart
+                    <IoIosArrowBack size={18} aria-hidden="true" /> Back to cart
                   </button>
                 </div>
               </section>
-
-              <div className="mt-4 rounded-md border border-border bg-white/60 px-5 py-4">
-                <p className="font-display text-lg">Handmade with love</p>
-                <p className="mt-1 text-xs leading-5 text-charcoal/55">
-                  Every Soft Knot Crochet piece is made with care, for little
-                  moments that matter.
-                </p>
-              </div>
             </aside>
           </div>
         )}
@@ -794,217 +455,117 @@ const Checkout = () => {
 
       {/* PAYMENT PROCESSING OVERLAY */}
       {isPaymentBusy && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-charcoal/40 p-5 backdrop-blur-sm">
-          <div
-            role="status"
-            aria-live="polite"
-            className="w-full max-w-sm rounded-md bg-cream px-7 py-9 text-center shadow-2xl"
-          >
-            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-sage-light text-sage">
-              <div className="h-9 w-9 animate-spin rounded-full border-[3px] border-sage/20 border-t-sage" />
-            </div>
-
-            <h2 className="mt-6 font-display text-2xl">
+        <div className="checkout-feedback__overlay">
+          <div role="status" aria-live="polite" aria-atomic="true" className="checkout-feedback">
+            <span className="checkout-feedback__mark checkout-feedback__mark--loading" aria-hidden="true">
+              <ShieldCheck size={27} />
+            </span>
+            <p className="checkout-eyebrow">Soft Knot Crochet</p>
+            <h2>
               {paymentStage === "verifying"
                 ? "Verifying your payment"
-                : paymentStage === "placing"
-                  ? "Placing your order"
-                  : "Preparing secure payment"}
+                : "Preparing secure payment"}
             </h2>
 
-            <p className="mt-3 text-sm leading-6 text-charcoal/60">
+            <p className="checkout-feedback__copy">
               {paymentStage === "verifying"
                 ? "Your payment response has arrived. Please wait while we confirm your order."
-                : paymentStage === "placing"
-                  ? "We're confirming your order details. Please don't close this page."
-                  : "We're preparing your secure checkout. This should only take a moment."}
+                : "We're preparing your secure checkout. This should only take a moment."}
             </p>
 
-            <div className="mt-6 h-1.5 overflow-hidden rounded-full bg-sage/10">
-              <div className="h-full w-1/2 animate-pulse rounded-full bg-sage" />
-            </div>
-
-            <p className="mt-4 text-[11px] leading-5 text-charcoal/45">
-              Please don't refresh or press the order button again.
-            </p>
+            <p className="checkout-feedback__note">Please keep this page open.</p>
           </div>
         </div>
       )}
 
       {/* PAYMENT RESULT MODAL */}
       {paymentResult && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-charcoal/50 p-4 backdrop-blur-sm">
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="payment-result-title"
-            className="w-full max-w-md rounded-md bg-cream p-7 text-center shadow-2xl sm:p-9"
-          >
-            <div
-              className={`mx-auto flex h-16 w-16 items-center justify-center rounded-full text-2xl ${paymentResult === "success"
-                  ? "bg-sage-light text-sage"
-                  : paymentResult === "pending"
-                    ? "bg-amber-100 text-amber-700"
-                    : "bg-red-100 text-red-700"
-                }`}
-            >
-              {paymentResult === "success"
-                ? <FaCheck size={19} />
-                : paymentResult === "pending"
-                  ? "…"
-                  : "!"}
-            </div>
+        <Dialog.Root open disablePointerDismissal>
+          <Dialog.Portal>
+            <Dialog.Backdrop className="checkout-feedback__backdrop" />
+            <Dialog.Popup className="checkout-feedback checkout-feedback--result" data-result={paymentOutcome}
+              initialFocus={() => document.getElementById("payment-result-title")}
+              finalFocus={() => document.querySelector(".checkout-summary__submit:not(:disabled)")
+                ?? document.getElementById("checkout-heading")}>
+              <span className="checkout-feedback__mark" aria-hidden="true">
+                {paymentOutcome === "success" ? (
+                  <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor"
+                    strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round">
+                    <path className="checkout-feedback__check" pathLength="1" d="m5 12 4 4 10-9" />
+                  </svg>
+                ) : paymentOutcome === "pending" ? <Clock3 size={27} /> : <AlertCircle size={27} />}
+              </span>
+              <p className="checkout-eyebrow">Soft Knot Crochet</p>
+              <Dialog.Title id="payment-result-title" tabIndex={-1}>
+                {paymentOutcome === "success"
+                  ? "Payment successful"
+                  : paymentOutcome === "pending"
+                    ? "Payment status needs checking"
+                    : paymentOutcome === "initialization" ? "We couldn’t start your payment" : "Payment wasn't completed"}
+              </Dialog.Title>
 
-            <h2
-              id="payment-result-title"
-              className="mt-5 font-display text-2xl sm:text-3xl"
-            >
-              {paymentResult === "success"
-                ? "Payment successful"
-                : paymentResult === "pending"
-                  ? "Payment status needs checking"
-                  : "Payment wasn't completed"}
-            </h2>
+              <Dialog.Description className="checkout-feedback__copy">
+                {paymentOutcome === "success"
+                  ? "Your payment has been verified. Thank you for supporting handmade crochet."
+                  : paymentOutcome === "pending"
+                    ? paymentResult.message ?? "We couldn't confirm the payment right now. Check your orders before trying again, so you don't accidentally pay twice."
+                    : paymentOutcome === "initialization" ? paymentResult.message
+                      : "Your online payment wasn't completed. You can return to your cart or try again."}
+              </Dialog.Description>
 
-            <p className="mt-3 text-sm leading-6 text-charcoal/60">
-              {paymentResult === "success"
-                ? "Your payment has been verified. Thank you for supporting handmade crochet."
-                : paymentResult === "pending"
-                  ? "We couldn't confirm the payment right now. Check your orders before trying again, so you don't accidentally pay twice."
-                  : "Your online payment wasn't completed. You can return to your cart or try again."}
-            </p>
-
-            <div className="mt-7 flex flex-col gap-3">
-              {paymentResult === "success" && (
+              <div className="checkout-feedback__actions">
+                {paymentOutcome === "failed" || paymentOutcome === "initialization" ? (
+                  <>
+                    <CheckoutAction onClick={dismissResult}>
+                      Try again
+                    </CheckoutAction>
+                    <button
+                      type="button"
+                      onClick={() => navigate("/cart")}
+                      className="brand-button checkout-quiet w-full"
+                    >
+                      Return to cart
+                    </button>
+                  </>
+                ) : (
+                  <CheckoutAction onClick={() => navigate("/orders")}>
+                    {paymentOutcome === "success" ? "View my orders" : "Check my orders"}
+                  </CheckoutAction>
+                )}
                 <button
                   type="button"
-                  onClick={() => navigate("/orders")}
-                  className="btn-primary w-full"
+                  onClick={() => navigate("/")}
+                  className="brand-button checkout-quiet w-full"
                 >
-                  View my orders
+                  Continue shopping
                 </button>
-              )}
-
-              {paymentResult === "pending" && (
-                <button
-                  type="button"
-                  onClick={() => navigate("/orders")}
-                  className="btn-primary w-full"
-                >
-                  Check my orders
-                </button>
-              )}
-
-              {paymentResult === "failed" && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPaymentResult(null);
-                      setPaymentMethod("ONLINE");
-                    }}
-                    className="btn-primary w-full"
-                  >
-                    Try again
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => navigate("/cart")}
-                    className="btn-secondary w-full"
-                  >
-                    Return to cart
-                  </button>
-                </>
-              )}
-
-              <button
-                type="button"
-                onClick={() => navigate("/")}
-                className="w-full py-2 text-sm font-semibold text-charcoal/60 hover:text-sage"
-              >
-                Continue shopping
-              </button>
-            </div>
-          </div>
-        </div>
+              </div>
+            </Dialog.Popup>
+          </Dialog.Portal>
+        </Dialog.Root>
       )}
-    </main>
+    </section>
   );
 };
 
 /* ---------------- REUSABLE COMPONENTS ---------------- */
 
-const AddressField = ({
-  label,
-  name,
-  value,
-  onChange,
-  placeholder,
-  required = false,
-  inputMode,
-}) => (
-  <label className="block">
-    <span className="mb-2 block text-sm font-semibold">{label}</span>
-    <input
-      type="text"
-      name={name}
-      value={value}
-      onChange={onChange}
-      placeholder={placeholder}
-      required={required}
-      inputMode={inputMode}
-      autoComplete="shipping"
-      className="w-full rounded-md border border-border bg-white px-4 py-3 text-sm outline-none transition placeholder:text-charcoal/35 focus:border-sage focus:ring-2 focus:ring-sage/10"
-    />
-  </label>
+const CheckoutState = ({ title, description, error, children }) => (
+  <section className="checkout-panel checkout-empty" aria-labelledby="checkout-state-title">
+    <div className="checkout-icon mx-auto mb-5" aria-hidden="true">
+      {error ? <AlertCircle size={26} /> : <CartIcon />}
+    </div>
+    <div role={error ? "alert" : "status"}>
+      <h2 className="font-display text-2xl" id="checkout-state-title">{title}</h2>
+      <p className="mt-2 text-sm text-charcoal/70">{description}</p>
+    </div>
+    <div className="mt-6 flex flex-wrap justify-center gap-2">{children}</div>
+  </section>
 );
 
-const PaymentOption = ({
-  selected,
-  onClick,
-  title,
-  description,
-  icon,
-  tag,
-}) => (
-  <button
-    type="button"
-    onClick={onClick}
-    aria-pressed={selected}
-    className={`flex w-full items-center gap-4 rounded-md border p-4 text-left transition sm:p-5 ${selected
-        ? "border-sage bg-sage-light/50"
-        : "border-border bg-white hover:border-sage/50 hover:bg-cream/60"
-      }`}
-  >
-    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white text-sage shadow-sm">
-      {icon}
-    </span>
-
-    <span className="min-w-0 flex-1">
-      <span className="flex flex-wrap items-center gap-2 font-semibold">
-        {title}
-        <span className="rounded-full bg-white px-2 py-1 text-[9px] font-bold uppercase tracking-wide text-charcoal/50">
-          {tag}
-        </span>
-      </span>
-
-      <span className="mt-1 block text-xs leading-5 text-charcoal/55 sm:text-sm">
-        {description}
-      </span>
-    </span>
-
-    <span
-      className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${selected ? "border-sage bg-sage" : "border-charcoal/20 bg-white"
-        }`}
-    >
-      {selected && <span className="h-2 w-2 rounded-full bg-white" />}
-    </span>
-  </button>
-);
-
-const CheckoutSkeleton = () => (
-  <div className="grid grid-cols-1 items-start gap-7 lg:grid-cols-[minmax(0,1fr)_390px] lg:gap-10">
+const CheckoutSkeleton = ({ message }) => (
+  <div className="checkout-layout">
+    <p role="status" className="col-span-full text-sm text-charcoal/70">{message}</p>
     <div className="space-y-6">
       <SkeletonCard>
         <div className="mb-6 flex items-center gap-3">
@@ -1028,7 +589,6 @@ const CheckoutSkeleton = () => (
         </div>
 
         <div className="space-y-3">
-          <SkeletonBlock className="h-20 w-full rounded-2xl" />
           <SkeletonBlock className="h-20 w-full rounded-2xl" />
         </div>
       </SkeletonCard>
@@ -1076,62 +636,19 @@ const AddressSkeleton = () => (
 );
 
 const SkeletonCard = ({ children }) => (
-  <section className="rounded-3xl border border-border bg-white p-5 sm:p-7">
+  <section className="checkout-panel checkout-panel__body" aria-hidden="true">
     {children}
   </section>
 );
 
 const SkeletonBlock = ({ className = "" }) => (
   <div
-    className={`animate-pulse bg-stone-200/80 ${className}`}
+    className={`checkout-skeleton-block animate-pulse ${className}`}
     aria-hidden="true"
   />
 );
 
 /* ---------------- ICONS ---------------- */
-
-const LocationIcon = () => (
-  <svg
-    viewBox="0 0 24 24"
-    fill="none"
-    className="h-5 w-5"
-    stroke="currentColor"
-    strokeWidth="1.7"
-  >
-    <path
-      d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"
-      strokeLinejoin="round"
-    />
-    <circle cx="12" cy="10" r="2.5" />
-  </svg>
-);
-
-const PaymentIcon = () => (
-  <svg
-    viewBox="0 0 24 24"
-    fill="none"
-    className="h-5 w-5"
-    stroke="currentColor"
-    strokeWidth="1.7"
-  >
-    <rect x="3" y="5" width="18" height="14" rx="2.5" />
-    <path d="M3 10h18M7 15h4" strokeLinecap="round" />
-  </svg>
-);
-
-const CashIcon = () => (
-  <svg
-    viewBox="0 0 24 24"
-    fill="none"
-    className="h-5 w-5"
-    stroke="currentColor"
-    strokeWidth="1.7"
-  >
-    <rect x="3" y="6" width="18" height="12" rx="2" />
-    <circle cx="12" cy="12" r="3" />
-    <path d="M6 9h.01M18 15h.01" strokeLinecap="round" />
-  </svg>
-);
 
 const LockIcon = () => (
   <svg

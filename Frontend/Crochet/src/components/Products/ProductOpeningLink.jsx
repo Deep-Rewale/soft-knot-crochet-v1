@@ -1,8 +1,9 @@
-import { Link, useNavigate } from "react-router-dom";
-import { catalogProductOpening, productPath } from "./productDisplay";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { productDrawerState, productPath } from "./productDisplay";
 
-export default function ProductOpeningLink({ product, photoSelector = "img", children, ...props }) {
+export default function ProductOpeningLink({ product, photoSelector = "img", children, replace, ...props }) {
   const navigate = useNavigate();
+  const location = useLocation();
   const to = productPath(product);
 
   function openProduct(event) {
@@ -11,8 +12,9 @@ export default function ProductOpeningLink({ product, photoSelector = "img", chi
 
     event.preventDefault();
     const photo = event.currentTarget.querySelector(photoSelector);
-    navigate(to, { state: catalogProductOpening(product, photo) });
+    event.currentTarget.focus({ preventScroll: true });
+    navigate(to, { replace, state: productDrawerState(product, photo, location) });
   }
 
-  return <Link {...props} to={to} onClick={openProduct}>{children}</Link>;
+  return <Link {...props} replace={replace} to={to} onClick={openProduct}>{children}</Link>;
 }

@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import { FaFacebook, FaInstagram, FaWhatsapp } from "react-icons/fa";
 import { MdEmail } from "react-icons/md";
-import logo from "../../assets/svg/logo/logo.svg";
+import logo from "../../assets/svg/logo/logo.webp";
 import "./footer.css";
 
 const shopLinks = [

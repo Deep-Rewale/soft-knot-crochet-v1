@@ -1,13 +1,14 @@
+import { matchPath } from "react-router-dom";
+
 export const productPath = ({ slug }) => `/product/${encodeURIComponent(slug)}`;
 
-export function catalogProductOpening(product, photo) {
-  const bounds = photo?.naturalWidth ? photo.getBoundingClientRect() : null;
+export function productDrawerState(product, photo, location) {
+  const productBackground = matchPath("/product/:slug", location.pathname)
+    ? location.state?.productBackground ?? location.state?.catalogBackground
+    : location;
   return {
-    catalogOpening: {
-      slug: product.slug,
-      image: bounds ? photo.getAttribute("src") : null,
-      source: bounds && { x: bounds.left, y: bounds.top, width: bounds.width, height: bounds.height },
-    },
+    productBackground,
+    productOpening: { slug: product.slug, image: photo?.getAttribute("src") },
   };
 }
 

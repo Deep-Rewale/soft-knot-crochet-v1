@@ -1,0 +1,71 @@
+.shopping-cart,
+.checkout-page,
+.storefront-nav--cart,
+.storefront-nav--checkout,
+.storefront-mobile-menu--shopping,
+.checkout-feedback--result,
+.cart-dialog {
+  --shopping-surface: var(--brand-butter);
+  --shopping-tint: color-mix(in srgb, var(--brand-green) 12%, var(--shopping-surface));
+  --shopping-tint-hover: color-mix(in srgb, var(--brand-green) 21%, var(--shopping-surface));
+  --shopping-rule: 1px solid color-mix(in srgb, var(--brand-green) 22%, transparent);
+  --shopping-sticky-top: max(7rem, calc(96 * min(100vw / 1440, 100svh / 900) + 1rem));
+}
+
+.storefront-nav--hero:is(.storefront-nav--cart, .storefront-nav--checkout) {
+  margin-bottom: 0;
+  background: var(--shopping-surface);
+  --art-tint: var(--shopping-tint);
+  --art-tint-hover: var(--shopping-tint-hover);
+}
+
+.storefront-mobile-menu--shopping .storefront-mobile-menu__panel { background: var(--shopping-surface); }
+.storefront-mobile-menu--shopping .storefront-mobile-menu__close { background: var(--shopping-tint); }
+.storefront-mobile-menu--shopping a[aria-current="page"] { font-weight: 600; }
+
+.brand-button.shopping-action {
+  width: 100%;
+  min-height: 3.55rem;
+  justify-content: space-between;
+  padding: 0.4rem 0.45rem 0.4rem 1.15rem;
+  font-size: 0.98rem;
+  text-align: start;
+}
+
+.shopping-action__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.shopping-action__label svg { flex: none; }
+
+.shopping-action__icon {
+  display: grid;
+  width: 2.55rem;
+  aspect-ratio: 1;
+  flex: none;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--brand-butter);
+  color: var(--brand-green);
+  transition: background-color 180ms ease;
+}
+
+.shopping-action__icon svg { transition: transform 230ms ease-out; }
+.shopping-action:focus-visible { outline: 2px solid var(--brand-green); outline-offset: 3px; }
+.shopping-action:focus-visible .shopping-action__icon { background: var(--brand-gold); }
+.shopping-action:focus-visible .shopping-action__icon svg { transform: translateX(3px); }
+
+@media (hover: hover) {
+  .shopping-action:hover:not(:disabled) .shopping-action__icon { background: var(--brand-gold); }
+  .shopping-action:hover:not(:disabled) .shopping-action__icon svg { transform: translateX(3px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .brand-button.shopping-action,
+  .shopping-action__icon,
+  .shopping-action__icon svg { transition: none; }
+  .brand-button.shopping-action:is(:hover, :active),
+  .shopping-action:is(:hover, :focus-visible) .shopping-action__icon svg { transform: none; }
+}
