@@ -1,5 +1,5 @@
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Search,
   Plus,
@@ -24,8 +24,13 @@ import {
 
 import api from "../../services/api";
 import toast from "react-hot-toast";
+import AdminPagination from "./AdminPagination";
+import fetchAdminProducts from "./fetchAdminProducts";
+import useAdminPagination from "./useAdminPagination";
 
 /* ================= CONSTANTS & HELPERS ================= */
+
+const productsPerPage = 8;
 
 const initialProductForm = {
   name: "",
@@ -541,7 +546,7 @@ const ProductModal = ({
                 <option value="">Select a category</option>
 
                 {categories
-                  .filter((category) => category.isActive)
+                  .filter((category) => category.isActive || category._id === editProduct?.category?._id)
                   .map((category) => (
                     <option key={category._id} value={category._id}>
                       {category.name}
@@ -549,7 +554,7 @@ const ProductModal = ({
                   ))}
               </select>
 
-              {categories.filter((category) => category.isActive).length === 0 && (
+              {!isEditing && !categories.some((category) => category.isActive) && (
                 <p className="mt-2 text-xs text-amber-700">
                   Create or activate a category before adding a product.
                 </p>
@@ -658,32 +663,40 @@ const Products = () => {
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [productFilter, setProductFilter] = useState("all");
+  const productsRequest = useRef(null);
+  const listHeading = useRef(null);
 
   /* ---------- Fetch products and categories ---------- */
 
   const fetchProducts = useCallback(async (silent = false) => {
+    productsRequest.current?.abort();
+    const request = new AbortController();
+    productsRequest.current = request;
     if (!silent) setLoading(true);
 
     setLoadError(false);
 
     try {
-      const response = await api.get("/auth/admin/products");
-
-      setProducts(response.data.allProducts || []);
+      const records = await fetchAdminProducts(request.signal);
+      if (!request.signal.aborted) setProducts(records);
     } catch (error) {
+      if (request.signal.aborted) return;
       setLoadError(true);
 
       toast.error(
         error?.response?.data?.message || "Unable to load products."
       );
     } finally {
-      if (!silent) setLoading(false);
+      if (!request.signal.aborted) {
+        productsRequest.current = null;
+        setLoading(false);
+      }
     }
   }, []);
 
   const fetchCategories = useCallback(async () => {
     try {
-      const response = await api.get("/category");
+      const response = await api.get("/auth/admin/category");
       setCategories(response.data.category || []);
     } catch (error) {
       toast.error(
@@ -695,6 +708,7 @@ const Products = () => {
   useEffect(() => {
     fetchProducts();
     fetchCategories();
+    return () => productsRequest.current?.abort();
   }, [fetchProducts, fetchCategories]);
 
   /* ---------- Search and filters ---------- */
@@ -723,6 +737,10 @@ const Products = () => {
       return matchesSearch && matchesCategory && matchesStatus;
     });
   }, [products, search, categoryFilter, productFilter]);
+
+  const { page, totalPages, setPage, pageRecords, summary } = useAdminPagination(
+    filteredProducts, productsPerPage, products.length, ["product", "products"]
+  );
 
   const activeCount = products.filter((product) => product.isActive).length;
   const featuredCount = products.filter((product) => product.isFeatured).length;
@@ -895,6 +913,7 @@ const Products = () => {
       setShowAddModal(false);
       resetCreateForm();
 
+      setPage(1);
       await fetchProducts(true);
     } catch (error) {
       toast.error(
@@ -1231,7 +1250,10 @@ const Products = () => {
               <input
                 type="search"
                 value={search}
-                onChange={(event) => setSearch(event.target.value)}
+                onChange={(event) => {
+                  setSearch(event.target.value);
+                  setPage(1);
+                }}
                 placeholder="Search by product or category..."
                 aria-label="Search products"
                 className="h-11 w-full rounded-md border border-[#EAE6DE] bg-[#FCFBF9] pl-10 pr-4 text-sm text-[#292724] outline-none transition placeholder:text-[#A39D94] focus:border-[#829477] focus:ring-4 focus:ring-[#5F7355]/10"
@@ -1246,7 +1268,10 @@ const Products = () => {
 
               <select
                 value={categoryFilter}
-                onChange={(event) => setCategoryFilter(event.target.value)}
+                onChange={(event) => {
+                  setCategoryFilter(event.target.value);
+                  setPage(1);
+                }}
                 aria-label="Filter by category"
                 className="h-11 min-w-0 flex-1 rounded-md border border-[#EAE6DE] bg-white px-3 text-sm text-[#68645D] outline-none focus:border-[#829477] sm:min-w-[185px]"
               >
@@ -1271,7 +1296,11 @@ const Products = () => {
               <button
                 key={filter.value}
                 type="button"
-                onClick={() => setProductFilter(filter.value)}
+                onClick={() => {
+                  if (productFilter === filter.value) return;
+                  setProductFilter(filter.value);
+                  setPage(1);
+                }}
                 className={`rounded-md px-4 py-2.5 text-sm font-medium transition ${
                   productFilter === filter.value
                     ? "bg-[#E8EFE4] text-[#40533A]"
@@ -1288,14 +1317,14 @@ const Products = () => {
         <section>
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-lg font-semibold text-[#292724]">
+              <h2 ref={listHeading} tabIndex={-1} className="text-lg font-semibold text-[#292724]">
                 Your catalogue
               </h2>
 
-              <p className="mt-1 text-sm text-[#817D75]">
+              <p role="status" className="mt-1 text-sm text-[#817D75]">
                 {loading
                   ? "Loading products..."
-                  : `Showing ${filteredProducts.length} of ${products.length} products`}
+                  : loadError && products.length === 0 ? "Product count unavailable." : summary}
               </p>
             </div>
           </div>
@@ -1303,7 +1332,7 @@ const Products = () => {
           {/* Loading skeletons */}
           {loading && (
             <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-              {Array.from({ length: 8 }).map((_, index) => (
+              {Array.from({ length: productsPerPage }).map((_, index) => (
                 <div
                   key={index}
                   className="overflow-hidden rounded-md border border-[#EAE6DE] bg-white"
@@ -1344,9 +1373,9 @@ const Products = () => {
           )}
 
           {/* Responsive product grid */}
-          {!loading && filteredProducts.length > 0 && (
+          {!loading && pageRecords.length > 0 && (
             <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-              {filteredProducts.map((product) => {
+              {pageRecords.map((product) => {
                 const coverImage = product.images?.[0]?.url;
 
                 return (
@@ -1522,8 +1551,19 @@ const Products = () => {
             </div>
           )}
 
+          {!loading && pageRecords.length > 0 && (
+            <AdminPagination
+              label="Products"
+              page={page}
+              totalPages={totalPages}
+              summary={summary}
+              onPageChange={setPage}
+              listHeading={listHeading}
+            />
+          )}
+
           {/* Empty state */}
-          {!loading && !loadError && filteredProducts.length === 0 && (
+          {!loading && (!loadError || products.length > 0) && pageRecords.length === 0 && (
             <div className="rounded-md border border-dashed border-[#DCD8CF] bg-white px-5 py-14 text-center sm:px-6 sm:py-16">
               <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#E8EFE4] text-[#5F7355]">
                 {search ||
@@ -1560,6 +1600,7 @@ const Products = () => {
                     setSearch("");
                     setCategoryFilter("all");
                     setProductFilter("all");
+                    setPage(1);
                   }}
                   className="mt-5 rounded-md border border-[#E5E0D8] px-4 py-2.5 text-sm font-medium text-[#5F7355] hover:bg-[#F7F8F4]"
                 >

@@ -61,13 +61,18 @@ function postalLocality(address) {
     : [city, district].filter(Boolean).join(", ");
 }
 
-function normalizeOffices(result) {
-  const records = Array.isArray(result?.data?.post_offices) ? result.data.post_offices : [];
-  return records.map((office, index) => {
-    const name = office.office_name || office.name || office.officeName || "";
-    const district = office.district || office.district_name || "";
-    const rawState = office.state || office.state_name || "";
-    const state = INDIAN_STATES.find((entry) => entry.toLowerCase() === String(rawState).trim().toLowerCase()) || rawState;
+function normalizeOffices(payload) {
+  const result = Array.isArray(payload) ? payload[0] : null;
+  if (result?.Status === "Error" && /no records found/i.test(result.Message)) return [];
+  if (result?.Status !== "Success" || !Array.isArray(result.PostOffice)) {
+    throw new Error("Unexpected PIN lookup response");
+  }
+
+  return result.PostOffice.map((office, index) => {
+    const name = office?.Name?.trim() || "";
+    const district = office?.District?.trim() || "";
+    const rawState = office?.State?.trim() || "";
+    const state = INDIAN_STATES.find((entry) => entry.toLowerCase() === rawState.toLowerCase()) || rawState;
     return { id: `${name}-${index}`, name, district, state };
   }).filter((office) => office.name);
 }
@@ -379,10 +384,18 @@ function AddressBook() {
   useEffect(() => {
     if (!formOpen || !/^\d{6}$/.test(pincode)) return;
     const request = new AbortController();
-    const timeout = setTimeout(async () => {
+    let deadline;
+    const debounce = setTimeout(async () => {
       setPinStatus("loading");
+      deadline = setTimeout(() => {
+        request.abort();
+        setPinStatus("error");
+      }, 6000);
       try {
-        const response = await fetch(`https://api.pincodeapi.in/api/v1/pincode/${pincode}`, { signal: request.signal });
+        const response = await fetch(`https://api.postalpincode.in/pincode/${pincode}`, {
+          signal: request.signal,
+          credentials: "omit",
+        });
         if (!response.ok) throw new Error("PIN lookup failed");
         const records = normalizeOffices(await response.json());
         if (request.signal.aborted) return;
@@ -402,10 +415,13 @@ function AddressBook() {
           setOffices([]);
           setPinStatus("error");
         }
+      } finally {
+        clearTimeout(deadline);
       }
     }, 600);
     return () => {
-      clearTimeout(timeout);
+      clearTimeout(debounce);
+      clearTimeout(deadline);
       request.abort();
     };
   }, [formOpen, pincode]);

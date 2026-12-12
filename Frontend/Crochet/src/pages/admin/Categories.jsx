@@ -3,6 +3,7 @@ import React, {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 
@@ -26,6 +27,10 @@ import {
 
 import api from "../../services/api";
 import toast from "react-hot-toast";
+import AdminPagination from "./AdminPagination";
+import useAdminPagination from "./useAdminPagination";
+
+const categoriesPerPage = 6;
 
 /* ================= IMAGE UPLOAD ================= */
 
@@ -383,19 +388,29 @@ const Categories = () => {
 
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
+  const categoriesRequest = useRef(null);
+  const listHeading = useRef(null);
 
   /* Fetch categories */
 
   const fetchCategories = useCallback(async (silent = false) => {
+    categoriesRequest.current?.abort();
+    const request = new AbortController();
+    categoriesRequest.current = request;
     if (!silent) setLoading(true);
 
     setLoadError(false);
 
     try {
-      const response = await api.get("/auth/admin/category");
+      const { data } = await api.get("/auth/admin/category", {
+        signal: request.signal,
+        timeout: 10000,
+      });
 
-      setCategories(response.data.category || []);
+      if (!Array.isArray(data?.category)) throw new Error("Invalid admin category list");
+      if (!request.signal.aborted) setCategories(data.category);
     } catch (error) {
+      if (request.signal.aborted) return;
       setLoadError(true);
 
       toast.error(
@@ -403,12 +418,16 @@ const Categories = () => {
           "Unable to load categories."
       );
     } finally {
-      if (!silent) setLoading(false);
+      if (!request.signal.aborted) {
+        categoriesRequest.current = null;
+        setLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
     fetchCategories();
+    return () => categoriesRequest.current?.abort();
   }, [fetchCategories]);
 
   /* Search and status filters */
@@ -430,6 +449,10 @@ const Categories = () => {
       return matchesSearch && matchesStatus;
     });
   }, [categories, search, statusFilter]);
+
+  const { page, totalPages, setPage, pageRecords, summary } = useAdminPagination(
+    filteredCategories, categoriesPerPage, categories.length, ["category", "categories"]
+  );
 
   const activeCount = categories.filter(
     (category) => category.isActive
@@ -525,6 +548,7 @@ const Categories = () => {
       setShowModal(false);
       resetForm();
 
+      if (!editingCategory) setPage(1);
       await fetchCategories(true);
     } catch (error) {
       toast.error(
@@ -717,7 +741,10 @@ const Categories = () => {
             <input
               type="search"
               value={search}
-              onChange={(event) => setSearch(event.target.value)}
+              onChange={(event) => {
+                setSearch(event.target.value);
+                setPage(1);
+              }}
               placeholder="Search categories..."
               aria-label="Search categories"
               className="h-11 w-full rounded-md border border-[#EAE6DE] bg-[#FCFBF9] pl-10 pr-4 text-sm text-[#292724] outline-none transition placeholder:text-[#A39D94] focus:border-[#829477] focus:ring-4 focus:ring-[#5F7355]/10"
@@ -733,7 +760,11 @@ const Categories = () => {
               <button
                 key={filter.value}
                 type="button"
-                onClick={() => setStatusFilter(filter.value)}
+                onClick={() => {
+                  if (statusFilter === filter.value) return;
+                  setStatusFilter(filter.value);
+                  setPage(1);
+                }}
                 className={`rounded-md px-4 py-2.5 text-sm font-medium transition ${
                   statusFilter === filter.value
                     ? "bg-[#E8EFE4] text-[#40533A]"
@@ -749,21 +780,21 @@ const Categories = () => {
         {/* Category collection */}
         <section>
           <div className="mb-4">
-            <h2 className="text-lg font-semibold text-[#292724]">
+            <h2 ref={listHeading} tabIndex={-1} className="text-lg font-semibold text-[#292724]">
               Your collections
             </h2>
 
-            <p className="mt-1 text-sm text-[#817D75]">
+            <p role="status" className="mt-1 text-sm text-[#817D75]">
               {loading
                 ? "Loading your categories..."
-                : `Showing ${filteredCategories.length} of ${categories.length} categories`}
+                : loadError && categories.length === 0 ? "Category count unavailable." : summary}
             </p>
           </div>
 
           {/* Initial loading state */}
           {loading && (
             <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-3 sm:gap-5">
-              {Array.from({ length: 6 }).map((_, index) => (
+              {Array.from({ length: categoriesPerPage }).map((_, index) => (
                 <div
                   key={index}
                   className="overflow-hidden rounded-2xl border border-[#EAE6DE] bg-white"
@@ -812,9 +843,9 @@ const Categories = () => {
           )}
 
           {/* Responsive category grid */}
-          {!loading && filteredCategories.length > 0 && (
+          {!loading && pageRecords.length > 0 && (
             <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-3 sm:gap-5">
-              {filteredCategories.map((category) => (
+              {pageRecords.map((category) => (
                 <article
                   key={category._id}
                   className="group min-w-0 overflow-hidden rounded-md border border-[#EAE6DE] bg-white transition-all duration-300 hover:-translate-y-1 hover:border-[#D5DDCE] hover:shadow-xl hover:shadow-[#292724]/[0.05]"
@@ -939,10 +970,21 @@ const Categories = () => {
             </div>
           )}
 
+          {!loading && pageRecords.length > 0 && (
+            <AdminPagination
+              label="Categories"
+              page={page}
+              totalPages={totalPages}
+              summary={summary}
+              onPageChange={setPage}
+              listHeading={listHeading}
+            />
+          )}
+
           {/* Empty state */}
           {!loading &&
-            !loadError &&
-            filteredCategories.length === 0 && (
+            (!loadError || categories.length > 0) &&
+            pageRecords.length === 0 && (
               <div className="rounded-2xl border border-dashed border-[#DCD8CF] bg-white px-5 py-14 text-center sm:px-6 sm:py-16">
                 <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#E8EFE4] text-[#5F7355]">
                   {search || statusFilter !== "all" ? (
@@ -970,6 +1012,7 @@ const Categories = () => {
                     onClick={() => {
                       setSearch("");
                       setStatusFilter("all");
+                      setPage(1);
                     }}
                     className="mt-5 rounded-xl border border-[#E5E0D8] px-4 py-2.5 text-sm font-medium text-[#5F7355] transition hover:bg-[#F7F8F4]"
                   >
