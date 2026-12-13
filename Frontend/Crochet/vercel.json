@@ -2,7 +2,7 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://carter-paradise-equivalent-der.trycloudflare.com/api/:path*"
+      "destination": "https://3.104.59.18/api/:path*"
     },
      {
       "source": "/(.*)",
